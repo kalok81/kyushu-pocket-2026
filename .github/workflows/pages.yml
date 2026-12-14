@@ -27,12 +27,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm test
-  deploy:
+  # Its own job: deploy-pages looks the upload up by name, and right after it (under a second) GitHub may not list it
+  # yet. Running a failed deploy again then also finds one upload, not two.
+  upload:
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -42,5 +41,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
+  deploy:
+    needs: upload
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
         id: deployment
