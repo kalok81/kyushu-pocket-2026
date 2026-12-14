@@ -17,12 +17,17 @@ export function sameShop(aiName, g) {
 }
 const MAPS_HOST = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|co\.jp|com\.hk))$/;
 
-async function resolveMapsUrl(raw) {
+// Google's newer share links (share.google/…, from Google Search and some phones' Maps) lead to a search page for the
+// place instead of the map: kgmid says it is one place, but only its name (q) can be used.
+const isShare = u => u.hostname === 'share.google' || (/^(www\.)?google\.com$/.test(u.hostname) && u.pathname === '/share.google');
+const isSearch = u => /^(www\.)?google\.[a-z.]+$/.test(u.hostname) && u.pathname === '/search';
+export async function resolveMapsUrl(raw) {
  let url;
  try { url = new URL(raw); } catch { throw new HttpsError('invalid-argument', '連結格式不正確。'); }
  for (let hop = 0; hop < 5; hop++) {
-  if (url.protocol !== 'https:' || !MAPS_HOST.test(url.hostname)) throw new HttpsError('invalid-argument', '請貼上 Google 地圖的連結。');
-  if (!/goo\.gl$/.test(url.hostname)) return url;
+  if (hop && isSearch(url) && (!url.searchParams.get('kgmid') || !url.searchParams.get('q'))) throw new HttpsError('invalid-argument', '這個分享連結不是地點，請在 Google 地圖按「分享」→ 複製連結。');
+  if (url.protocol !== 'https:' || !(MAPS_HOST.test(url.hostname) || isShare(url) || isSearch(url))) throw new HttpsError('invalid-argument', '請貼上 Google 地圖的連結。');
+  if (!/goo\.gl$/.test(url.hostname) && !isShare(url)) return url;
   const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
   const next = res.headers.get('location');
   if (!next) throw new HttpsError('not-found', '未能打開這個地圖連結。');
@@ -91,6 +96,13 @@ const metersApart = (a, b) => {
  return 12742000 * Math.asin(Math.sqrt(h));
 };
 const search = async (kind, body, country) => (await placesApi(`places:${kind}`, SEARCH_FIELDS, { languageCode: langFor(country), maxResultCount: 1, ...(country && kind === 'searchText' ? { regionCode: country } : {}), ...body })).places?.[0];
+// A place known only by name: of the results with that name, the one nearest the trip; else Google's first.
+export async function searchByName(name, country, center) {
+ const list = (await placesApi('places:searchText', SEARCH_FIELDS, { textQuery: name, languageCode: langFor(country), maxResultCount: 10, ...(country ? { regionCode: country } : {}) })).places || [];
+ const same = list.filter(p => p.location && bareName(p.displayName?.text || '').includes(bareName(name)));
+ if (same.length && Number.isFinite(center?.lat) && Number.isFinite(center?.lng)) same.sort((a, b) => metersApart(a.location, center) - metersApart(b.location, center));
+ return same[0] || list[0];
+}
 // The neighbourhood name: in Japan the town (浅草) is sublocality_level_2 and the deeper levels are block numbers (２丁目, ３).
 const district = p => {
  const c = p?.addressComponents || [], named = t => t && !/^[\d０-９\-−－]+(丁目|番地?|号)?$/.test(t) && !/丁目$/.test(t);
@@ -183,11 +195,15 @@ export const lookupPlace = onCall({ region: 'asia-northeast1', enforceAppCheck: 
  if (typeof raw !== 'string' || raw.length > 2000) throw new HttpsError('invalid-argument', '請貼上 Google 地圖的連結。');
  const url = await resolveMapsUrl(raw.trim().match(/https:\/\/\S+/)?.[0] || raw.trim());
  const { query, at, exact, placeId } = parseMapsUrl(url);
+ // byName: the link gave only a name, so the page asks to check the address (a chain has many branches)
+ const byName = !!query && !at && !/\/place\//.test(url.pathname) && !['ftid', 'cid'].some(k => url.searchParams.has(k));
  const bias = at && { circle: { center: { latitude: at.lat, longitude: at.lng }, radius: 300 } };
  // name: the form's name and address, for links that carry neither (Google's own …/?cid=… links)
  const hint = typeof req.data?.name === 'string' ? req.data.name.trim().slice(0, 200) : '';
  let place = placeId
   ? await placesApi(`places/${placeId}?languageCode=${langFor(country)}`, SEARCH_FIELDS.replace(/places\./g, '')).catch(() => null)
+  : byName
+  ? await searchByName(query, country, req.data?.center)
   : query
   ? await search('searchText', { textQuery: query, ...(bias && { locationBias: bias }) }, country)
   : at ? await search('searchNearby', { rankPreference: 'DISTANCE', locationRestriction: { circle: { ...bias.circle, radius: 50 } } }, country)
@@ -238,6 +254,7 @@ export const lookupPlace = onCall({ region: 'asia-northeast1', enforceAppCheck: 
   }
  const tabelog = await tabelogPage.wait(tabelogP);
  return {
+  byName,
   tabelog,
   photo: photo && photo.length <= 300000 ? photo : null,
   photoBy,

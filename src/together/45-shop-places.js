@@ -169,8 +169,8 @@
   }
   // A Google Maps link pasted into 購買地點 becomes the shop name and address.
   async function placeFromMaps(input) {
-    const url = input.value.trim().match(/https:\/\/\S+/)?.[0];
-    if (!url || !Kit.isMapsLink(url) || input.dataset.looking) return;
+    const url = Kit.mapsLink(input.value.match(/https?:\/\/\S+/i)?.[0] || input.value);
+    if (!url || input.dataset.looking) return;
     const hint = $("#shopPlaceInfo");
     input.disabled = true;
     input.dataset.looking = "1";
@@ -179,7 +179,7 @@
     try {
       const r = await lookupPlace(url);
       input.value = [r.name, r.address].filter(Boolean).join(" ").slice(0, 200);
-      if (hint) hint.textContent = "已由 Google 地圖填入。";
+      if (hint) hint.textContent = r.byName ? "連結只有名稱，已按名稱在 Google 地圖找到，請核對地址是否你要的分店。" : "已由 Google 地圖填入。";
     } catch (e) {
       if (hint) hint.textContent = "未能讀取地圖連結，請手動輸入店名或地址。";
       console.error(e);

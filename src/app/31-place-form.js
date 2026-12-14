@@ -68,7 +68,7 @@
     toast(on ? "儲存地點時會加入收藏" : "儲存地點時不加入收藏");
   });
   async function findBranch(row) {
-    const url = row.querySelector("[name=bUrl]").value.trim(),
+    const url = Kit.mapsLink(row.querySelector("[name=bUrl]").value) || row.querySelector("[name=bUrl]").value.trim(),
       at = row.querySelector(".branch-at");
     if (!url) return toast("請先貼上分店的 Google 地圖連結。");
     at.textContent = "查詢中…";
@@ -98,7 +98,7 @@
   async function pickPlacePhoto() {
     const f = $("#placeForm"),
       box = $("#placePhotoPick"),
-      url = f.elements.mapsUrl.value.trim();
+      url = Kit.mapsLink(f.elements.mapsUrl.value) || f.elements.mapsUrl.value.trim();
     if (!url) return toast("請先貼上 Google 地圖連結。");
     box.innerHTML = Kit.progress({ text: "正在載入 Google 地圖相片…", seconds: 8 });
     try {
@@ -155,11 +155,11 @@
       uploadPlacePhoto(img);
       return;
     }
-    if (!/^https?:\/\/\S+$/i.test(text)) return;
+    if (!/^https?:\/\/\S+$/i.test(text) && !Kit.isMapsLink(text)) return;
     e.preventDefault();
     if (!Kit.isMapsLink(text)) return toast("請貼上 Google 地圖連結。");
     placeForm(null);
-    $("#placeForm").elements.mapsUrl.value = text;
+    $("#placeForm").elements.mapsUrl.value = Kit.mapsLink(text);
     lookupPlaceForm();
   });
   function setPlacePhoto(photo, by = "") {

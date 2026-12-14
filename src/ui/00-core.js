@@ -12,8 +12,13 @@
         String(e?.code || "").startsWith("functions/") && e.message && !/^[a-z-]+$/.test(e.message)
         ? e.message.replace(/\s*\[\d+\]$/, "")
         : `${fallback}（伺服器未能處理請求）`;
-  // A Google Maps link (share links and google.*/maps pages)
-  const isMapsLink = (t) => /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*$/i.test(String(t ?? "").trim());
+  // A Google Maps link (share links and google.*/maps pages) as an https address, or "". Browsers may copy it without
+  // https:// (google.com/maps?q=…).
+  const mapsLink = (t) => {
+    const url = String(t ?? "").trim().replace(/^(https?:\/\/)?/i, "https://");
+    return /^https:\/\/(share\.google\/|maps\.app\.goo\.gl\/|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*$/i.test(url) ? url : "";
+  };
+  const isMapsLink = (t) => !!mapsLink(t);
   // {"data-x": 1, hidden: true, title: null} → ' data-x="1" hidden' (null, undefined and false are left out).
   const attrs = (o = {}) =>
     Object.entries(o)

@@ -17,7 +17,7 @@ window.startTrip = (meta = {}) => {
         }
       }),
     // a single web address as saved with a place or hotel, or nothing
-    webUrl = (s) => (/^https?:\/\//i.test(String(s || "").trim()) ? String(s).trim().slice(0, 500) : ""),
+    webUrl = (s) => Kit.mapsLink(s).slice(0, 500) || (/^https?:\/\//i.test(String(s || "").trim()) ? String(s).trim().slice(0, 500) : ""),
     link = (u, label) => Kit.btn(esc(label), { href: u, external: true, size: "sm" }),
     maps = (s) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s),
     route = (s) => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(s);
@@ -84,8 +84,9 @@ window.startTrip = (meta = {}) => {
   // waiting; fill(result, put, fields) fills the form (put only fills empty fields) and may return the message to show.
   async function mapsAutofill(form, { btn, info, opts, seconds = 5, wait = "正在查詢 Google 地圖…", fill }) {
     const el = form.elements,
-      url = el.mapsUrl.value.trim();
+      url = Kit.mapsLink(el.mapsUrl.value) || el.mapsUrl.value.trim();
     if (!url) return toast("請先貼上 Google 地圖連結。");
+    el.mapsUrl.value = url;
     if (btn) btn.disabled = true;
     info.textContent = wait;
     const done = Kit.busy(info, { seconds });
@@ -94,7 +95,10 @@ window.startTrip = (meta = {}) => {
         put = (name, value) => {
           if (value && !el[name].value.trim()) el[name].value = value;
         };
-      info.textContent = fill(r, put, el) || "已填入，請檢查後按儲存。";
+      const text = fill(r, put, el) || "已填入，請檢查後按儲存。";
+      // some links (share.google, a Maps search) hold only the name: keep the exact place's own link instead, and have the address checked
+      if (r.byName && r.mapsUrl) el.mapsUrl.value = r.mapsUrl;
+      info.textContent = r.byName ? `這個連結只有名稱，已找到「${r.name}」（${r.address}）。請核對是否你要的分店。${text}` : text;
     } catch (e) {
       info.textContent = fnError(e, "未能自動填寫，請手動輸入。");
       console.error(e);
@@ -576,7 +580,7 @@ window.startTrip = (meta = {}) => {
     toast(on ? "儲存地點時會加入收藏" : "儲存地點時不加入收藏");
   });
   async function findBranch(row) {
-    const url = row.querySelector("[name=bUrl]").value.trim(),
+    const url = Kit.mapsLink(row.querySelector("[name=bUrl]").value) || row.querySelector("[name=bUrl]").value.trim(),
       at = row.querySelector(".branch-at");
     if (!url) return toast("請先貼上分店的 Google 地圖連結。");
     at.textContent = "查詢中…";
@@ -606,7 +610,7 @@ window.startTrip = (meta = {}) => {
   async function pickPlacePhoto() {
     const f = $("#placeForm"),
       box = $("#placePhotoPick"),
-      url = f.elements.mapsUrl.value.trim();
+      url = Kit.mapsLink(f.elements.mapsUrl.value) || f.elements.mapsUrl.value.trim();
     if (!url) return toast("請先貼上 Google 地圖連結。");
     box.innerHTML = Kit.progress({ text: "正在載入 Google 地圖相片…", seconds: 8 });
     try {
@@ -663,11 +667,11 @@ window.startTrip = (meta = {}) => {
       uploadPlacePhoto(img);
       return;
     }
-    if (!/^https?:\/\/\S+$/i.test(text)) return;
+    if (!/^https?:\/\/\S+$/i.test(text) && !Kit.isMapsLink(text)) return;
     e.preventDefault();
     if (!Kit.isMapsLink(text)) return toast("請貼上 Google 地圖連結。");
     placeForm(null);
-    $("#placeForm").elements.mapsUrl.value = text;
+    $("#placeForm").elements.mapsUrl.value = Kit.mapsLink(text);
     lookupPlaceForm();
   });
   function setPlacePhoto(photo, by = "") {

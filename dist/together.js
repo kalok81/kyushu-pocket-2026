@@ -1564,12 +1564,12 @@ window.Together = (() => {
   // photo: also the place's first Google Maps photo (place form, when the place has none yet).
   async function lookupPlace(url, { highlights = false, photo = false, name = "" } = {}) {
     if (!navigator.onLine) throw new Error("offline");
-    return (await (await callable("lookupPlace", 70000))({ url, country: state.meta?.country || "", ...(highlights ? { highlights: true, trip: tripId } : {}), ...(photo ? { photo: true } : {}), ...(name ? { name } : {}) })).data;
+    return (await (await callable("lookupPlace", 70000))({ url, country: state.meta?.country || "", center: state.meta?.center || null, ...(highlights ? { highlights: true, trip: tripId } : {}), ...(photo ? { photo: true } : {}), ...(name ? { name } : {}) })).data;
   }
   // Up to 8 Google Maps photos of the linked place, to pick another one
   async function placePhotos(url, name = "") {
     if (!navigator.onLine) throw new Error("offline");
-    return (await (await callable("lookupPlace", 70000))({ url, photos: true, country: state.meta?.country || "", ...(name ? { name } : {}) })).data.photos || [];
+    return (await (await callable("lookupPlace", 70000))({ url, photos: true, country: state.meta?.country || "", center: state.meta?.center || null, ...(name ? { name } : {}) })).data.photos || [];
   }
   // The Google places within about 80 m of a spot on 探索's map, nearest first
   async function placesNear(lat, lng) {
@@ -2345,8 +2345,8 @@ window.Together = (() => {
   }
   // A Google Maps link pasted into 購買地點 becomes the shop name and address.
   async function placeFromMaps(input) {
-    const url = input.value.trim().match(/https:\/\/\S+/)?.[0];
-    if (!url || !Kit.isMapsLink(url) || input.dataset.looking) return;
+    const url = Kit.mapsLink(input.value.match(/https?:\/\/\S+/i)?.[0] || input.value);
+    if (!url || input.dataset.looking) return;
     const hint = $("#shopPlaceInfo");
     input.disabled = true;
     input.dataset.looking = "1";
@@ -2355,7 +2355,7 @@ window.Together = (() => {
     try {
       const r = await lookupPlace(url);
       input.value = [r.name, r.address].filter(Boolean).join(" ").slice(0, 200);
-      if (hint) hint.textContent = "已由 Google 地圖填入。";
+      if (hint) hint.textContent = r.byName ? "連結只有名稱，已按名稱在 Google 地圖找到，請核對地址是否你要的分店。" : "已由 Google 地圖填入。";
     } catch (e) {
       if (hint) hint.textContent = "未能讀取地圖連結，請手動輸入店名或地址。";
       console.error(e);

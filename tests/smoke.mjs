@@ -682,6 +682,12 @@ try {
   await paste('#search', 'https://maps.app.goo.gl/abc123'); await page.waitForSelector('#placeForm');
   assert.equal(await page.inputValue('#placeForm [name=mapsUrl]'), 'https://maps.app.goo.gl/abc123');
   await closeSheet();
+  // Google's newer share links carry only the name: the place's own link is kept, and the address is to be checked
+  await paste('#search', 'https://share.google/RZKQUxd'); await page.waitForSelector('#placeForm'); await page.waitForFunction(() => /核對是否你要的分店/.test(document.querySelector('#placeLookupInfo').textContent));
+  assert.equal(await page.inputValue('#placeForm [name=mapsUrl]'), 'https://maps.google.com/?cid=777'); assert.equal(await page.inputValue('#placeForm [name=f1]'), '雷門'); await closeSheet();
+  // copied without https:// (Google Maps opened from a search)
+  await paste('#search', "google.com/maps?output=search&q=Queen%27s+Cafe+札幌市&entry=mc&ved=1t:200715"); await page.waitForSelector('#placeForm');
+  assert.equal(await page.inputValue('#placeForm [name=mapsUrl]'), "https://google.com/maps?output=search&q=Queen%27s+Cafe+札幌市&entry=mc&ved=1t:200715"); await closeSheet();
   await paste('#search', 'https://example.com/x'); await page.waitForTimeout(300); assert.equal(await page.locator('#detail[open] #placeForm').count(), 0, 'other links do not open the form');
   await page.goto(base + '/#shopping'); await page.waitForSelector('#shopSearch');
   await paste('#shopSearch', 'https://shop.example.jp/item/1'); await page.waitForTimeout(300);

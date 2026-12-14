@@ -1,1 +1,1 @@
-  return Object.freeze({ esc, attrs, fnError, isMapsLink, icon, btn, photo, fileBtn, chips, pageHead, sectionHead, empty, dots, loading, toggle, badge, card, row, fold, date, dateRange, menu, fab, sheetHead, open, close, closeMenus, snack, progress, busy });
+  return Object.freeze({ esc, attrs, fnError, isMapsLink, mapsLink, icon, btn, photo, fileBtn, chips, pageHead, sectionHead, empty, dots, loading, toggle, badge, card, row, fold, date, dateRange, menu, fab, sheetHead, open, close, closeMenus, snack, progress, busy });

@@ -16,8 +16,13 @@ window.Kit = (() => {
         String(e?.code || "").startsWith("functions/") && e.message && !/^[a-z-]+$/.test(e.message)
         ? e.message.replace(/\s*\[\d+\]$/, "")
         : `${fallback}（伺服器未能處理請求）`;
-  // A Google Maps link (share links and google.*/maps pages)
-  const isMapsLink = (t) => /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*$/i.test(String(t ?? "").trim());
+  // A Google Maps link (share links and google.*/maps pages) as an https address, or "". Browsers may copy it without
+  // https:// (google.com/maps?q=…).
+  const mapsLink = (t) => {
+    const url = String(t ?? "").trim().replace(/^(https?:\/\/)?/i, "https://");
+    return /^https:\/\/(share\.google\/|maps\.app\.goo\.gl\/|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*$/i.test(url) ? url : "";
+  };
+  const isMapsLink = (t) => !!mapsLink(t);
   // {"data-x": 1, hidden: true, title: null} → ' data-x="1" hidden' (null, undefined and false are left out).
   const attrs = (o = {}) =>
     Object.entries(o)
@@ -318,5 +323,5 @@ window.Kit = (() => {
   // Offline: sw.js keeps the site's files on the phone so the app still opens without a network.
   // Registered here, as the page loads, not after signing in (the app starts only once Firebase is connected).
   if (location.protocol === "https:" || location.hostname === "localhost") navigator.serviceWorker?.register("sw.js").catch(() => {});
-  return Object.freeze({ esc, attrs, fnError, isMapsLink, icon, btn, photo, fileBtn, chips, pageHead, sectionHead, empty, dots, loading, toggle, badge, card, row, fold, date, dateRange, menu, fab, sheetHead, open, close, closeMenus, snack, progress, busy });
+  return Object.freeze({ esc, attrs, fnError, isMapsLink, mapsLink, icon, btn, photo, fileBtn, chips, pageHead, sectionHead, empty, dots, loading, toggle, badge, card, row, fold, date, dateRange, menu, fab, sheetHead, open, close, closeMenus, snack, progress, busy });
 })();
