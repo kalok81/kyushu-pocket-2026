@@ -688,7 +688,12 @@ try {
   // copied without https:// (Google Maps opened from a search)
   await paste('#search', "google.com/maps?output=search&q=Queen%27s+Cafe+札幌市&entry=mc&ved=1t:200715"); await page.waitForSelector('#placeForm');
   assert.equal(await page.inputValue('#placeForm [name=mapsUrl]'), "https://google.com/maps?output=search&q=Queen%27s+Cafe+札幌市&entry=mc&ved=1t:200715"); await closeSheet();
-  await paste('#search', 'https://example.com/x'); await page.waitForTimeout(300); assert.equal(await page.locator('#detail[open] #placeForm').count(), 0, 'other links do not open the form');
+  // a web page about a place: the Google place is kept as the map link, the page as a reference
+  const tl = 'https://tabelog.com/tw/hokkaido/A0104/A010401/1001719/';
+  await paste('#search', tl); await page.waitForSelector('#placeForm'); await page.waitForFunction(() => /已由網頁在 Google 地圖找到/.test(document.querySelector('#placeLookupInfo').textContent));
+  assert.equal(await page.inputValue('#placeForm [name=mapsUrl]'), 'https://maps.google.com/?cid=777'); assert.ok((await page.inputValue('#placeForm [name=f10]')).startsWith(tl)); await closeSheet();
+  await paste('#search', 'https://example.com/none'); await page.waitForFunction(() => /網頁上找不到地點/.test(document.querySelector('#placeLookupInfo')?.textContent || ''));
+  assert.equal(await page.inputValue('#placeForm [name=mapsUrl]'), '', 'a page without a place is not kept as the map link'); await closeSheet();
   await page.goto(base + '/#shopping'); await page.waitForSelector('#shopSearch');
   await paste('#shopSearch', 'https://shop.example.jp/item/1'); await page.waitForTimeout(300);
   assert.equal(await page.inputValue('#shopSearch'), '', 'the link is not typed into the search box');

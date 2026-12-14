@@ -1564,12 +1564,12 @@ window.Together = (() => {
   // photo: also the place's first Google Maps photo (place form, when the place has none yet).
   async function lookupPlace(url, { highlights = false, photo = false, name = "" } = {}) {
     if (!navigator.onLine) throw new Error("offline");
-    return (await (await callable("lookupPlace", 70000))({ url, country: state.meta?.country || "", center: state.meta?.center || null, ...(highlights ? { highlights: true, trip: tripId } : {}), ...(photo ? { photo: true } : {}), ...(name ? { name } : {}) })).data;
+    return (await (await callable("lookupPlace", 130000))({ url, country: state.meta?.country || "", center: state.meta?.center || null, trip: tripId, ...(highlights ? { highlights: true } : {}), ...(photo ? { photo: true } : {}), ...(name ? { name } : {}) })).data;
   }
   // Up to 8 Google Maps photos of the linked place, to pick another one
   async function placePhotos(url, name = "") {
     if (!navigator.onLine) throw new Error("offline");
-    return (await (await callable("lookupPlace", 70000))({ url, photos: true, country: state.meta?.country || "", center: state.meta?.center || null, ...(name ? { name } : {}) })).data.photos || [];
+    return (await (await callable("lookupPlace", 130000))({ url, photos: true, trip: tripId, country: state.meta?.country || "", center: state.meta?.center || null, ...(name ? { name } : {}) })).data.photos || [];
   }
   // The Google places within about 80 m of a spot on 探索's map, nearest first
   async function placesNear(lat, lng) {

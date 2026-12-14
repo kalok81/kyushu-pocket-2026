@@ -61,7 +61,7 @@ jobs:
           deploy aiRoutes --trigger-http --set-secrets=$DS --timeout=120s
           deploy planDay --trigger-http --set-secrets=$DS,$PL,$RA --timeout=200s
           deploy discoverPlaces --trigger-http --set-secrets=$DS,$PL --timeout=120s
-          deploy lookupPlace --trigger-http --set-secrets=$PL,$DS,$ME --timeout=60s
+          deploy lookupPlace --trigger-http --set-secrets=$PL,$DS,$ME --timeout=120s
           deploy suggestRoutes --trigger-http --set-secrets=$PL,$RA --timeout=40s
           deploy manageTrip --trigger-http --set-secrets=$PL --timeout=40s
           wait

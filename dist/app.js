@@ -85,8 +85,10 @@ window.startTrip = (meta = {}) => {
   async function mapsAutofill(form, { btn, info, opts, seconds = 5, wait = "正在查詢 Google 地圖…", fill }) {
     const el = form.elements,
       url = Kit.mapsLink(el.mapsUrl.value) || el.mapsUrl.value.trim();
-    if (!url) return toast("請先貼上 Google 地圖連結。");
+    if (!url) return toast("請先貼上 Google 地圖或網頁連結。");
     el.mapsUrl.value = url;
+    const page = !Kit.isMapsLink(url);
+    if (page) ((wait = "正在讀取網頁，並在 Google 地圖尋找這個地點…"), (seconds = Math.max(seconds, 12)));
     if (btn) btn.disabled = true;
     info.textContent = wait;
     const done = Kit.busy(info, { seconds });
@@ -97,10 +99,15 @@ window.startTrip = (meta = {}) => {
         };
       const text = fill(r, put, el) || "已填入，請檢查後按儲存。";
       // some links (share.google, a Maps search) hold only the name: keep the exact place's own link instead, and have the address checked
-      if (r.byName && r.mapsUrl) el.mapsUrl.value = r.mapsUrl;
-      info.textContent = r.byName ? `這個連結只有名稱，已找到「${r.name}」（${r.address}）。請核對是否你要的分店。${text}` : text;
+      if ((r.byName || r.byPage) && r.mapsUrl) el.mapsUrl.value = r.mapsUrl;
+      info.textContent = r.byPage ? `已由網頁在 Google 地圖找到「${r.name}」（${r.address}）。請核對是否這個地點。${text}` : r.byName ? `這個連結只有名稱，已找到「${r.name}」（${r.address}）。請核對是否你要的分店。${text}` : text;
     } catch (e) {
       info.textContent = fnError(e, "未能自動填寫，請手動輸入。");
+      // a web page is not kept as the Google Maps link
+      if (page && el.mapsUrl.value === url) {
+        el.mapsUrl.value = "";
+        if (el.f10 && !el.f10.value.trim()) el.f10.value = url;
+      }
       console.error(e);
     } finally {
       done();
@@ -562,7 +569,7 @@ window.startTrip = (meta = {}) => {
       alt = plan && plan.slot != null ? stopsFor(plan.day)[plan.slot] : null,
       on = !!p && saved.has(p.id);
     openDialog(
-      `${Kit.sheetHead(`${plan ? (alt ? "加入同一時間的選擇" : "新增站點") : p ? "修改地點" : "新增地點"}${favStar(on)}`, plan ? `D${plan.day}` : "")}${plan ? `<p class="note">${alt ? `與「${esc(alt.title)}」同在 ${esc(alt.time || "這個時段")}。` : `${esc(days[plan.day - 1].date)} · ${esc(days[plan.day - 1].region)}。`}地點會同時加入「探索」。</p>` : ""}<form class="tg-form" id="placeForm" data-id="${p ? esc(p.id) : ""}"${plan ? ` data-day="${plan.day}" data-slot="${plan.slot ?? ""}"` : ""}><div id="placePhotoBox">${placePhotoHtml(p?.photo, p?.photoBy)}</div>${plan && !alt ? '<label>時間（可留空，留空會放在最後）<input name="time" maxlength="30" placeholder="例如：12:00–13:00"></label>' : ""}<label>Google 地圖連結<span class="searchrow"><input name="mapsUrl" class="search" inputmode="url" autocomplete="off" placeholder="貼上 Google 地圖分享連結" value="${esc(p?.mapsUrl || "")}">${Kit.btn("自動填寫", { variant: "secondary", icon: "sparkles", attrs: { id: "placeLookup" } })}</span></label><p class="note" id="placeLookupInfo">在 Google 地圖按「分享」→ 複製連結，貼上後按「自動填寫」。只會填入空白欄位；類型、「必吃・必買・特色」及「參考價格與營業時間」由 AI 按 Google 資料及評論整理。</p><label>名稱<input name="f1" required maxlength="80" value="${v(1)}"></label><fieldset><legend>分類</legend>${categories.map((c) => `<label class="tg-check"><input type="checkbox" name="cats" value="${c}"${p?.cats.includes(c) ? " checked" : ""}> ${c}</label>`).join("")}</fieldset><label>區域<input name="f0" list="placeRegions" maxlength="60" required value="${v(0)}"><datalist id="placeRegions">${[...new Set(places.map((x) => x.v[0]).filter(Boolean))].map((r) => `<option value="${esc(r)}">`).join("")}</datalist></label>${placeFields.map(([i, label, max]) => `<label>${label}${max > 200 ? `<textarea name="f${i}" rows="3" maxlength="${max}">${v(i)}</textarea>` : `<input name="f${i}" maxlength="${max}" value="${v(i)}">`}</label>`).join("")}<input type="hidden" name="photo" value="${esc(p?.photo || "")}"><input type="hidden" name="photoBy" value="${esc(p?.photoBy || "")}"><input type="hidden" name="lat" value="${pin ? pin.lat : ""}"><input type="hidden" name="lng" value="${pin ? pin.lng : ""}"><input type="hidden" name="mainLabel" value="${esc(pin?.label || "")}"><fieldset class="branches"><legend>其他分店／地址</legend><div id="branchRows">${pins.slice(1).map(branchRow).join("")}</div>${Kit.btn("加入分店／地址", { size: "sm", icon: "plus", attrs: { "data-branch-add": true } })}<p class="note">每個分店貼上 Google 地圖連結後按「定位」。附近頁會用最近的分店計算距離。</p></fieldset><input type="hidden" name="fav" value="${on ? "1" : ""}">${Kit.btn(plan ? "加入行程及探索" : p ? "儲存修改" : "加入地點", { type: "submit", variant: "primary", cls: "btn-block" })}</form>`,
+      `${Kit.sheetHead(`${plan ? (alt ? "加入同一時間的選擇" : "新增站點") : p ? "修改地點" : "新增地點"}${favStar(on)}`, plan ? `D${plan.day}` : "")}${plan ? `<p class="note">${alt ? `與「${esc(alt.title)}」同在 ${esc(alt.time || "這個時段")}。` : `${esc(days[plan.day - 1].date)} · ${esc(days[plan.day - 1].region)}。`}地點會同時加入「探索」。</p>` : ""}<form class="tg-form" id="placeForm" data-id="${p ? esc(p.id) : ""}"${plan ? ` data-day="${plan.day}" data-slot="${plan.slot ?? ""}"` : ""}><div id="placePhotoBox">${placePhotoHtml(p?.photo, p?.photoBy)}</div>${plan && !alt ? '<label>時間（可留空，留空會放在最後）<input name="time" maxlength="30" placeholder="例如：12:00–13:00"></label>' : ""}<label>Google 地圖連結<span class="searchrow"><input name="mapsUrl" class="search" inputmode="url" autocomplete="off" placeholder="貼上 Google 地圖或網頁連結（例如 Tabelog）" value="${esc(p?.mapsUrl || "")}">${Kit.btn("自動填寫", { variant: "secondary", icon: "sparkles", attrs: { id: "placeLookup" } })}</span></label><p class="note" id="placeLookupInfo">在 Google 地圖按「分享」→ 複製連結，貼上後按「自動填寫」；也可貼上介紹該地點的網頁（例如 Tabelog），會自動找出 Google 地圖上的地點。只會填入空白欄位；類型、「必吃・必買・特色」及「參考價格與營業時間」由 AI 按 Google 資料及評論整理。</p><label>名稱<input name="f1" required maxlength="80" value="${v(1)}"></label><fieldset><legend>分類</legend>${categories.map((c) => `<label class="tg-check"><input type="checkbox" name="cats" value="${c}"${p?.cats.includes(c) ? " checked" : ""}> ${c}</label>`).join("")}</fieldset><label>區域<input name="f0" list="placeRegions" maxlength="60" required value="${v(0)}"><datalist id="placeRegions">${[...new Set(places.map((x) => x.v[0]).filter(Boolean))].map((r) => `<option value="${esc(r)}">`).join("")}</datalist></label>${placeFields.map(([i, label, max]) => `<label>${label}${max > 200 ? `<textarea name="f${i}" rows="3" maxlength="${max}">${v(i)}</textarea>` : `<input name="f${i}" maxlength="${max}" value="${v(i)}">`}</label>`).join("")}<input type="hidden" name="photo" value="${esc(p?.photo || "")}"><input type="hidden" name="photoBy" value="${esc(p?.photoBy || "")}"><input type="hidden" name="lat" value="${pin ? pin.lat : ""}"><input type="hidden" name="lng" value="${pin ? pin.lng : ""}"><input type="hidden" name="mainLabel" value="${esc(pin?.label || "")}"><fieldset class="branches"><legend>其他分店／地址</legend><div id="branchRows">${pins.slice(1).map(branchRow).join("")}</div>${Kit.btn("加入分店／地址", { size: "sm", icon: "plus", attrs: { "data-branch-add": true } })}<p class="note">每個分店貼上 Google 地圖連結後按「定位」。附近頁會用最近的分店計算距離。</p></fieldset><input type="hidden" name="fav" value="${on ? "1" : ""}">${Kit.btn(plan ? "加入行程及探索" : p ? "儲存修改" : "加入地點", { type: "submit", variant: "primary", cls: "btn-block" })}</form>`,
     );
   }
   // The form's ★ beside the title: kept in the hidden fav field, saved to 收藏 with the place
@@ -649,12 +656,12 @@ window.startTrip = (meta = {}) => {
     return ["url", "text", "title"].map((k) => q.get(k) || "").join(" ").match(/https?:\/\/\S+/)?.[0] || "";
   }
   function addSharedLink(link) {
-    if (!Kit.isMapsLink(link)) return toast("請在 Google 地圖按「分享」，再選口袋旅伴。");
+    if (!/^https?:\/\//i.test(link)) return toast("請分享 Google 地圖或網頁的連結。");
     placeForm(null);
     $("#placeForm").elements.mapsUrl.value = link;
     lookupPlaceForm();
   }
-  // Pasted anywhere on 探索 (or into its search box): a Google Maps link opens 新增地點 and runs 自動填寫; a picture opens
+  // Pasted anywhere on 探索 (or into its search box): a Google Maps link, or a web page about a place (Tabelog…), opens 新增地點 and runs 自動填寫; a picture opens
   // it with that photo. Duplicates are caught when saving (placeDuplicate).
   document.addEventListener("paste", (e) => {
     const t = e.target;
@@ -669,9 +676,8 @@ window.startTrip = (meta = {}) => {
     }
     if (!/^https?:\/\/\S+$/i.test(text) && !Kit.isMapsLink(text)) return;
     e.preventDefault();
-    if (!Kit.isMapsLink(text)) return toast("請貼上 Google 地圖連結。");
     placeForm(null);
-    $("#placeForm").elements.mapsUrl.value = Kit.mapsLink(text);
+    $("#placeForm").elements.mapsUrl.value = Kit.mapsLink(text) || text;
     lookupPlaceForm();
   });
   function setPlacePhoto(photo, by = "") {
@@ -684,6 +690,7 @@ window.startTrip = (meta = {}) => {
   function lookupPlaceForm() {
     const f = $("#placeForm"),
       el = f.elements,
+      pasted = Kit.isMapsLink(el.mapsUrl.value) ? "" : el.mapsUrl.value.trim(),
       // The AI write-up (類型, 必吃・必買・特色, 參考價格與營業時間) is asked for only while one of them is empty (one AI use).
       wantHighlights = ["f2", "f4", "f5"].some((k) => !el[k].value.trim());
     return mapsAutofill(f, {
@@ -699,7 +706,7 @@ window.startTrip = (meta = {}) => {
         put("f4", r.highlights);
         if (r.photo && !el.photo.value) setPlacePhoto(r.photo, r.photoBy);
         put("f5", r.priceHours || [r.price && "價格：" + r.price, r.hours && "時間：\n" + r.hours].filter(Boolean).join("\n"));
-        put("f10", [r.website, r.tabelog, r.mapsUrl].filter(Boolean).join("\n"));
+        put("f10", [r.byPage && pasted, r.website, r.tabelog, r.mapsUrl].filter(Boolean).join("\n"));
         if (r.category && ![...el.cats].some((c) => c.checked)) [...el.cats].forEach((c) => (c.checked = c.value === r.category));
         if (Number.isFinite(r.lat) && Number.isFinite(r.lng)) {
           el.lat.value = r.lat;
@@ -720,7 +727,12 @@ window.startTrip = (meta = {}) => {
           .toLowerCase()
           .replace(/[（(][^）)]*[)）]/g, "")
           .replace(/[\s【】「」『』・･,，、.。:：\-－−&＆’']/g, ""),
-      gid = (u) => String(u || "").match(/(?:query_place_id=|place_id[:=]|!1s)([\w:-]{10,})/)?.[1] || "",
+      // Google's place id, or its number (?cid=… in decimal, the second half of !1s0x…:0x… in hex)
+      gid = (u) => {
+        const s = String(u || ""),
+          cid = s.match(/[?&]cid=(\d{5,20})/)?.[1] || s.match(/!1s0x[\da-f]+:(0x[\da-f]+)/i)?.[1];
+        return cid ? "cid" + BigInt(cid) : s.match(/(?:query_place_id=|place_id[:=]|!1s)([\w:-]{10,})/)?.[1] || "";
+      },
       n = bare(name),
       id = gid(mapsUrl),
       pt = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;

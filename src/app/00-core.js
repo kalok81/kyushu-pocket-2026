@@ -81,8 +81,10 @@
   async function mapsAutofill(form, { btn, info, opts, seconds = 5, wait = "正在查詢 Google 地圖…", fill }) {
     const el = form.elements,
       url = Kit.mapsLink(el.mapsUrl.value) || el.mapsUrl.value.trim();
-    if (!url) return toast("請先貼上 Google 地圖連結。");
+    if (!url) return toast("請先貼上 Google 地圖或網頁連結。");
     el.mapsUrl.value = url;
+    const page = !Kit.isMapsLink(url);
+    if (page) ((wait = "正在讀取網頁，並在 Google 地圖尋找這個地點…"), (seconds = Math.max(seconds, 12)));
     if (btn) btn.disabled = true;
     info.textContent = wait;
     const done = Kit.busy(info, { seconds });
@@ -93,10 +95,15 @@
         };
       const text = fill(r, put, el) || "已填入，請檢查後按儲存。";
       // some links (share.google, a Maps search) hold only the name: keep the exact place's own link instead, and have the address checked
-      if (r.byName && r.mapsUrl) el.mapsUrl.value = r.mapsUrl;
-      info.textContent = r.byName ? `這個連結只有名稱，已找到「${r.name}」（${r.address}）。請核對是否你要的分店。${text}` : text;
+      if ((r.byName || r.byPage) && r.mapsUrl) el.mapsUrl.value = r.mapsUrl;
+      info.textContent = r.byPage ? `已由網頁在 Google 地圖找到「${r.name}」（${r.address}）。請核對是否這個地點。${text}` : r.byName ? `這個連結只有名稱，已找到「${r.name}」（${r.address}）。請核對是否你要的分店。${text}` : text;
     } catch (e) {
       info.textContent = fnError(e, "未能自動填寫，請手動輸入。");
+      // a web page is not kept as the Google Maps link
+      if (page && el.mapsUrl.value === url) {
+        el.mapsUrl.value = "";
+        if (el.f10 && !el.f10.value.trim()) el.f10.value = url;
+      }
       console.error(e);
     } finally {
       done();
