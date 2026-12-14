@@ -150,7 +150,7 @@
     const night = hs.find((h) => h.name === nightBefore),
       def = first.length ? "s" + first[0].i : night ? "h" + night.id : origins[0]?.key;
     const dests = (toGroup || groups[gi] || []).map((x) => x.i);
-    routeCtx = { day, i, origins };
+    routeCtx = { day, i, origins, id: viewId(day), mark: planMark(day, viewId(day)) };
     const start = origins.find((o) => o.key === def)?.time || "";
     openDialog(
       `<div class="eyebrow">交通 · D${day}</div><h2 class="detailtitle" id="routeTitle">前往 ${esc(to.title)}</h2>${dests.length > 1 ? `<div class="tg-form route-form"><label>目的地（同一時間有 ${dests.length} 個選擇）<select id="routeTo">${dests.map((k) => `<option value="${k}"${k === i ? " selected" : ""}>${esc(list[k].title)}</option>`).join("")}</select></label></div>` : ""}${
@@ -298,10 +298,11 @@
   function saveTransport(text) {
     const c = routeCtx;
     if (!c) return;
-    const list = [...stopsFor(c.day)];
-    if (!list[c.i]) return;
+    const list = stopsIn(c.day, c.id);
+    if (!list[c.i] || planMark(c.day, c.id) !== c.mark) return toast("這天的行程剛剛改動了，請重新開啟交通查詢。");
     list[c.i] = { ...list[c.i], transport: String(text).trim().slice(0, 500) };
-    savePlan(c.day, list);
+    savePlan(c.day, list, c.id);
+    c.mark = planMark(c.day, c.id);
     toast("已儲存交通");
   }
   document.addEventListener("change", (e) => {

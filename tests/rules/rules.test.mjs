@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { test, after, before } from 'node:test';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, collection, getDocs, query, where, setLogLevel } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, runTransaction, deleteDoc, serverTimestamp, collection, getDocs, query, where, setLogLevel } from 'firebase/firestore';
 import { ref, uploadBytes, getBytes } from 'firebase/storage';
 
 setLogLevel('silent'); // expected denials would otherwise be logged as errors
@@ -54,6 +54,18 @@ test('places: companions add valid places', async () => {
  await assertFails(setDoc(doc(db(eve), `${T}/places/p2`), { ...place, ...owned('eve', 'Eve') }));
  await assertFails(setDoc(doc(db(amy), `${T}/places/p3`), { ...place, fields: ['only one'], ...owned('amy', 'Amy') }));
  await assertFails(setDoc(doc(db(amy), `${T}/places/p4`), { ...place, ...owned('bob', 'Bob') }));
+});
+
+test('places and hotels: web links only; a place keeps its author', async () => {
+ const place = { base: null, fields: Array(12).fill(''), cats: [], lat: null, lng: null, points: [], mapsUrl: 'https://maps.app.goo.gl/x', deleted: false };
+ await assertSucceeds(setDoc(doc(db(amy), `${T}/places/w1`), { ...place, ...owned('amy', 'Amy') }));
+ await assertFails(setDoc(doc(db(amy), `${T}/places/w2`), { ...place, mapsUrl: 'javascript:alert(1)', ...owned('amy', 'Amy') }));
+ await assertFails(updateDoc(doc(db(bob), `${T}/places/w1`), { mapsUrl: 'javascript:alert(1)' }));
+ await assertFails(updateDoc(doc(db(bob), `${T}/places/w1`), { by: 'bob' }));
+ await assertSucceeds(updateDoc(doc(db(bob), `${T}/places/w1`), { mapsUrl: '', cats: ['景點'] }));
+ const hotel = { name: '酒店', address: '', checkIn: '', checkOut: '', mapsUrl: '', lat: null, lng: null, note: '' };
+ await assertSucceeds(setDoc(doc(db(amy), `${T}/hotels/w1`), { ...hotel, ...owned('amy', 'Amy') }));
+ await assertFails(setDoc(doc(db(amy), `${T}/hotels/w2`), { ...hotel, mapsUrl: 'javascript:alert(1)', ...owned('amy', 'Amy') }));
 });
 
 test('events: valid fields, http links only, any member edits', async () => {
@@ -117,6 +129,14 @@ test('checklist ticks, exchange rates, day plans', async () => {
  await assertFails(setDoc(doc(db(amy), `${T}/planDays/6`), { stops: [], variants: [2, 3, 4, 5, 6, 7, 8, 9, 10].map(variant), by: 'amy', byName: 'Amy', at: 1 }));
  await assertFails(setDoc(doc(db(amy), `${T}/planDays/6`), { stops: [], mainName: 'x'.repeat(31), by: 'amy', byName: 'Amy', at: 1 }));
  await assertFails(setDoc(doc(db(eve), `${T}/planDays/4`), { stops: [], by: 'eve', byName: 'Eve', at: 1 }));
+});
+
+test('day plans are written and cleared in a transaction', async () => {
+ const f = db(bob), ref = doc(f, `${T}/planDays/7`);
+ const write = (d) => runTransaction(f, async (tx) => { await tx.get(ref); d ? tx.set(ref, { ...d, by: 'bob', byName: 'Bob', at: 1 }) : tx.delete(ref); });
+ await assertSucceeds(write({ stops: [{ title: '淺草寺' }], mainName: '方案 1', variants: [] }));
+ await assertSucceeds(write(null));
+ const g = db(eve); await assertFails(runTransaction(g, async (tx) => { await tx.get(doc(g, `${T}/planDays/7`)); }));
 });
 
 test('product links can be sent as jobs', async () => {

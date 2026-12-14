@@ -13,7 +13,9 @@ export const RAPIDAPI_KEY = defineSecret('RAPIDAPI_KEY');
 export const MAPS_EMBED_KEY = defineSecret('MAPS_EMBED_KEY');
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 // Daily limits per companion, so a leaked login cannot run up the AI or Google Maps bill.
-const DAILY = { ai: 200, maps: 300, tr: 300, navi: 40 };
+const DAILY = { ai: 200, maps: 300, tr: 300, navi: 40, yahoo: 200 };
+// Percent-decoding that never throws: addresses on older Japanese sites are in Shift-JIS or EUC-JP, not UTF-8.
+export const decodePath = s => { try { return decodeURIComponent(s); } catch { return s; } };
 
 // Counts one use in usage/{uid}_{UTC date} (no client access: firestore.rules has no match for it).
 export async function useQuota(uid, kind) {

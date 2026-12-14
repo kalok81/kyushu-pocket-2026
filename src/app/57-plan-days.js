@@ -25,8 +25,10 @@
     planView = { ...planView, [a]: planView[b] || null, [b]: planView[a] || null };
     refreshDays();
     refreshPlan();
+    const marks = [dayMark(a), dayMark(b)];
     Kit.snack(`已對調 D${a} 與 D${b}`, { action: "復原" }).then((undo) => {
       if (!undo) return;
+      if (dayMark(a) !== marks[0] || dayMark(b) !== marks[1]) return toast("行程之後再改動過，未能復原。");
       put(a, la, A);
       put(b, lb, B);
       refreshDays();
@@ -44,33 +46,34 @@
     const nv = { id: Date.now().toString(36), name: `${v ? v.name : mainName(from)}（由 D${from}）`.slice(0, 30), stops },
       before = { from: variantsOf(from), to: targets };
     saveVariants(to, [...targets, nv]);
-    if (v) saveVariants(from, before.from.filter((x) => x !== v));
+    if (v) saveVariants(from, before.from.filter((x) => x.id !== v.id));
     planView = { ...planView, [from]: null, [to]: nv.id };
     location.hash = `#plan?day=${to}`;
     Kit.snack(`已把「${v ? v.name : mainName(from)}」移去 D${to}${v ? "" : "（D" + from + " 保留原本行程）"}`, { action: "復原" }).then((undo) => {
       if (!undo) return;
-      saveVariants(to, before.to);
-      if (v) saveVariants(from, before.from);
+      // only this 方案 goes back; others added or changed meanwhile stay
+      saveVariants(to, variantsOf(to).filter((x) => x.id !== nv.id));
+      if (v) saveVariants(from, [...variantsOf(from).filter((x) => x.id !== v.id), v]);
       planView = { ...planView, [from]: v ? v.id : null, [to]: null };
       location.hash = `#plan?day=${from}`;
       if (current === "plan") refreshPlan();
     });
   }
-  function moveStopToDay(from, i, to) {
+  function moveStopToDay(from, id, mark, to) {
     // into the other day's main 方案, whichever of its 方案 was last on screen
     planView = { ...planView, [to]: null };
-    const A = stopsFor(from),
-      B = stopsFor(to),
+    const A = stopsIn(from, id),
+      B = stopsIn(to, "main"),
+      i = A.findIndex((x) => stopMark(x) === mark),
       s = A[i];
-    if (!s) return;
+    if (!s) return toast("這一站剛剛改動了，請再試一次。");
     const moved = { ...s, transport: "", warn: "" };
-    savePlan(from, legsChanged(A, A.filter((_, j) => j !== i)));
-    savePlan(to, legsChanged(B, insertByTime(B, moved)));
-    Kit.snack(`已把「${s.title}」移去 D${to}${closedNote(moved, to)}`, { action: "復原" }).then((undo) => {
-      if (!undo) return;
-      savePlan(from, A);
-      savePlan(to, B);
-    });
+    savePlan(from, legsChanged(A, A.filter((_, j) => j !== i)), id);
+    savePlan(to, legsChanged(B, insertByTime(B, moved)), "main");
+    offerUndo(`已把「${s.title}」移去 D${to}${closedNote(moved, to)}`, [
+      { day: from, id, before: A },
+      { day: to, id: "main", before: B },
+    ]);
   }
   function planTools(stops) {
     return `<div class="plan-tools" role="toolbar" aria-label="安排這天">${[
@@ -92,8 +95,9 @@
       pickDay("與另一日對調", "兩日的站點、時間、交通、備註及標題會整份對調，可以復原。", (to) => swapDays(day, to));
     if (el.dataset.stopToDay) {
       const i = Number(el.dataset.stopToDay),
-        s = stopsFor(day)[i];
-      if (s) pickDay(`把「${esc(s.title)}」移去…`, "保留原本時間，放在該日相應位置；交通需要重新查詢。", (to) => moveStopToDay(day, i, to));
+        s = stopsFor(day)[i],
+        id = viewId(day);
+      if (s) pickDay(`把「${esc(s.title)}」移去…`, "保留原本時間，放在該日相應位置；交通需要重新查詢。", (to) => moveStopToDay(day, id, stopMark(s), to));
     }
     if (el.dataset.dayPick && dayPick) {
       const go = dayPick;

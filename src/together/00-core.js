@@ -68,6 +68,16 @@
       ref = fs.doc(tcol("receiptJobs"));
     return { id: ref.id, ref, sent: fs.setDoc(ref, { ...data, status: "pending", by: state.user.uid, byName: me().name, at: Date.now(), createdAt: fs.serverTimestamp() }) };
   }
+  // The function marks a job failed when it runs out of time; if even that never comes (it crashed), the page stops
+  // waiting a little later. waiting: still the job the page waits for.
+  const JOB_WAIT = 200000;
+  function jobTimeout(id, waiting, stop) {
+    setTimeout(() => {
+      if (!waiting()) return;
+      stop();
+      fb.fs.deleteDoc(jobRef(id)).catch(() => {});
+    }, JOB_WAIT);
+  }
   function add(name, data) {
     const { fs, db } = fb,
       u = state.user;

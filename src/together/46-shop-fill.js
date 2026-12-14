@@ -28,11 +28,17 @@
     if (!navigator.onLine) return fillStatus("離線中，AI 未能辨識，請手動輸入。", false);
     const job = queueJob({ images: [image], kind: "productFill", file: "購物表格相片" });
     fillJob = job.id;
-    job.sent.catch((e) => {
-      fillJob = null;
-      fillStatus("未能上載相片給 AI，請手動輸入。", false);
-      console.error(e);
-    });
+    job.sent.then(
+      () => jobTimeout(job.id, () => fillJob === job.id, () => {
+        fillJob = null;
+        fillStatus("AI 太久沒有回覆，請手動輸入。", false);
+      }),
+      (e) => {
+        fillJob = null;
+        fillStatus("未能上載相片給 AI，請手動輸入。", false);
+        console.error(e);
+      },
+    );
     fillStatus("AI 正在辨識物品…", true);
   }
   function handleFillJobs() {

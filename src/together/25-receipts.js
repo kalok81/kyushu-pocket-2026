@@ -130,20 +130,21 @@
     const src = group.map((d) => jobs.find((j) => j.id === d.key) || {}),
       hashes = src.flatMap((j) => j.hashes || []).slice(0, 4),
       stored = src.flatMap((j) => j.photos || []);
-    queueJob({
+    const job = queueJob({
       images,
       hashes,
       file: group
         .map((d) => d.file)
         .join(" + ")
         .slice(0, 120),
-    }).sent.then(
-      (ref) => {
+    });
+    job.sent.then(
+      () => {
         group.forEach((d) => {
           fs.deleteDoc(jobRef(d.key)).catch(() => {});
           delete localEdits[d.key];
         });
-        if (stored.length && stored.length <= 4) fs.updateDoc(ref, { photos: stored }).catch(() => {});
+        if (stored.length && stored.length <= 4) fs.updateDoc(job.ref, { photos: stored }).catch((e) => console.error("merged receipt photos", e));
       },
       () => toast("未能合併，請再試。"),
     );

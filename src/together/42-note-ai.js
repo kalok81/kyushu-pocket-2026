@@ -42,10 +42,16 @@
       file: images ? "筆記相片" : (() => { try { return new URL(url).hostname.slice(0, 120); } catch { return "網頁"; } })(),
     });
     noteFillJob = job.id;
-    job.sent.catch(() => {
-      noteFillJob = null;
-      noteFillStatus("未能送出給 AI，請自行填寫。", false);
-    });
+    job.sent.then(
+      () => jobTimeout(job.id, () => noteFillJob === job.id, () => {
+        noteFillJob = null;
+        noteFillStatus("AI 太久沒有回覆，請自行填寫。", false);
+      }),
+      () => {
+        noteFillJob = null;
+        noteFillStatus("未能送出給 AI，請自行填寫。", false);
+      },
+    );
     noteFillStatus(images ? "AI 正在讀取相片…" : "AI 正在讀取網頁…", true);
   }
   function handleNoteFillJobs() {

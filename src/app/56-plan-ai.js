@@ -30,8 +30,10 @@
       if (!(await UI.confirm("全部交通已經填好", { text: "要重新查詢全日的交通嗎？", ok: "重新查詢" }))) return;
       return fillRoutes(day, true);
     }
-    const found = {},
-      done = Kit.busy($("#planToolsInfo"), { text: `正在查詢 ${legs.length} 段交通（步行用 Google 地圖，火車用 NAVITIME 路線）…`, seconds: 10 + legs.length * 4 });
+    const id = viewId(day),
+      mark = planMark(day, id),
+      found = {},
+      done = Kit.busy($("#planToolsInfo"), { text: `正在查詢 ${legs.length} 段交通（步行用 Google 地圖，火車用 Yahoo!乗換案内或 NAVITIME）…`, seconds: 10 + legs.length * 4 });
     let ai = false;
     try {
       const d = days[day - 1],
@@ -45,17 +47,18 @@
         });
       for (const l of r.legs) {
         found[l.k] = legText(l);
-        ai ||= !["google", "navitime"].includes(l.source);
+        ai ||= !["google", "yahoo", "navitime"].includes(l.source);
       }
     } catch (e) {
       toast(fnError(e, "未能查詢交通，請稍後再試。"));
     } finally {
       done();
     }
-    const list = stopsFor(day),
-      n = Object.keys(found).length;
+    const n = Object.keys(found).length;
     if (!n) return;
-    changeDay(day, list.map((s, i) => (found[i] ? { ...s, transport: found[i].slice(0, 500) } : s)), `已填入 ${n} 段交通${ai ? "（AI 估算的部分出發前請再確認）" : ""}`);
+    if (planMark(day, id) !== mark) return toast("查詢期間這天的行程改動了，請再按一次「查全日交通」。");
+    const list = stopsIn(day, id);
+    changeDay(day, list.map((s, i) => (found[i] ? { ...s, transport: found[i].slice(0, 500) } : s)), `已填入 ${n} 段交通${ai ? "（AI 估算的部分出發前請再確認）" : ""}`, "", id);
   }
 
   // The time slots of a day for planDay: place, kind, hours, current time, transport to it and note; fixed(s, n) marks
@@ -81,7 +84,9 @@
   // 推算時間: the AI times the day in its order with the transport already chosen (train and bus times in it are kept);
   // times the traveller typed stay. Applied at once, with 復原.
   async function aiTimes(day) {
-    const list = stopsFor(day),
+    const id = viewId(day),
+      mark = planMark(day, id),
+      list = stopsFor(day),
       gs = stopGroups(list),
       d = days[day - 1],
       first = startMinute(list[0]?.time);
@@ -109,14 +114,14 @@
       done();
     }
     if (!Object.keys(r.times).length) return toast("AI 未有回覆時間，請再試一次。");
-    if (JSON.stringify(stopsFor(day)) !== JSON.stringify(list)) return toast("這天的行程剛剛改動了，請再按一次「推算時間」。");
+    if (planMark(day, id) !== mark) return toast("這天的行程剛剛改動了，請再按一次「推算時間」。");
     const after = [...list];
     gs.forEach((g, n) => {
       const k = String(n);
       for (const { s, i } of g) after[i] = { ...s, time: r.times[k] || s.time, manual: !!s.manual, warn: r.warnings[k] || "" };
     });
     const warned = Object.keys(r.warnings).length;
-    changeDay(day, after, `已由 AI 推算時間${warned ? `，有 ${warned} 個提示` : ""}`, `${r.advice ? r.advice + " " : ""}時間由 AI 估算，出發前請再確認。`);
+    changeDay(day, after, `已由 AI 推算時間${warned ? `，有 ${warned} 個提示` : ""}`, `${r.advice ? r.advice + " " : ""}時間由 AI 估算，出發前請再確認。`, id);
   }
 
   // ✨ AI 安排: order, times and transport for the whole day in one go, shown first and applied only when accepted.
@@ -132,6 +137,8 @@
   }
   async function aiArrange(day, keep, startTime = "") {
     const out = $("#aiPlanOut"),
+      id = viewId(day),
+      mark = planMark(day, id),
       list = stopsFor(day),
       gs = stopGroups(list),
       d = days[day - 1];
@@ -152,7 +159,7 @@
         end: end ? { k: "end", ...placeForAi({ title: end.name, address: end.address, lat: end.lat, lng: end.lng }) } : null,
         stops: aiStops(gs, (s, n) => (keep && startMinute(s.time) != null) || (n === 0 && !!s.hotelId)),
       });
-      aiPlan = { day, gs, r, before: list };
+      aiPlan = { day, id, mark, gs, r };
       const legOf = (k) => r.legs.find((l) => l.k === k);
       out.innerHTML = `${r.advice ? `<div class="route-ai-head"><b>${icon("sparkles")} AI 建議</b><p>${esc(r.advice)}</p></div>` : ""}<ol class="ai-plan">${r.order
         .map((k, j) => {
@@ -170,6 +177,7 @@
   function applyAiPlan() {
     const a = aiPlan;
     if (!a) return;
+    if (planMark(a.day, a.id) !== a.mark) return toast("這天的行程剛剛改動了，請按「重新安排」。");
     const { r, gs } = a;
     const after = r.order.flatMap((k, j) => {
       const leg = j ? r.legs.find((l) => l.k === k) : null;
@@ -177,7 +185,7 @@
     });
     $("#detail").close();
     aiPlan = null;
-    changeDay(a.day, after, "已套用 AI 安排");
+    changeDay(a.day, after, "已套用 AI 安排", "", a.id);
   }
 
   // Another day: 與另一日對調 swaps two whole days (stops and titles); 移去其他日子 moves one stop, keeping its time.

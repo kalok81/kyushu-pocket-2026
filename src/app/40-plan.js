@@ -63,14 +63,33 @@
     });
     return i < 0 ? [...list, stop] : [...list.slice(0, i), stop, ...list.slice(i)];
   }
-  function savePlan(day, stops) {
-    const v = viewedVariant(day);
-    if (v) saveVariants(day, variantsOf(day).map((x) => (x === v ? { ...x, stops: stops.map(stopFields) } : x)));
+  // Which 方案 a change belongs to is decided when the change starts (viewId), not when it is saved: 復原 and AI answers
+  // come later, when another 方案 or page may be on screen.
+  const viewId = (day) => viewedVariant(day)?.id || "main";
+  const savedStops = (day, id) => (id === "main" ? planEdits[day]?.stops || [] : variantsOf(day).find((v) => v.id === id)?.stops);
+  const stopsIn = (day, id) => (savedStops(day, id) || []).map(resolveStop);
+  // What a 方案 (or one stop) holds, to see whether it changed meanwhile. A linked stop's name follows its place: no change.
+  const stopMark = (s) => JSON.stringify(s.placeId || s.hotelId ? [s.placeId || s.hotelId, s.time || "", s.transport || "", s.note || "", !!s.manual, s.warn || ""] : stopFields(s));
+  const planMark = (day, id) => savedStops(day, id)?.map(stopMark).join("\n") ?? null;
+  function savePlan(day, stops, id = viewId(day)) {
+    if (id !== "main") saveVariants(day, variantsOf(day).map((x) => (x.id === id ? { ...x, stops: stops.map(stopFields) } : x)));
     else {
       planEdits = { ...planEdits, [day]: { ...planEdits[day], stops } };
       window.Together.savePlanDay(day, stops.map(stopFields));
     }
     if (current === "plan") refreshPlan();
+  }
+  // The whole day: its title and every 方案
+  const dayMark = (day) => JSON.stringify([planEdits[day]?.label || "", mainName(day), planMark(day, "main"), variantsOf(day).map((v) => [v.id, v.name, planMark(day, v.id)])]);
+  // 復原 for changes already saved: [{day, id, before}] go back, unless one of them changed again since.
+  function offerUndo(text, changes, after) {
+    const marks = changes.map((c) => planMark(c.day, c.id));
+    Kit.snack(text, { action: "復原" }).then((undo) => {
+      if (!undo) return;
+      if (changes.some((c, k) => marks[k] == null || planMark(c.day, c.id) !== marks[k])) return toast("行程之後再改動過，未能復原。");
+      for (const c of changes) savePlan(c.day, c.before, c.id);
+      after?.();
+    });
   }
   // 方案: the day's main stops stay as they are; only the variants (and the main one's name) change
   function saveVariants(day, variants, extra = {}) {
@@ -85,7 +104,7 @@
     if (name == null || !name.trim()) return;
     // a copy of the 方案 on screen, to change without touching it
     const v = { id: Date.now().toString(36), name: name.trim().slice(0, 30), stops: stopsFor(day).map(stopFields) };
-    saveVariants(day, [...vs, v]);
+    saveVariants(day, [...variantsOf(day), v]);
     planView = { ...planView, [day]: v.id };
     refreshPlan();
     toast(`已建立「${v.name}」，現在修改的是這個方案`);
@@ -95,7 +114,7 @@
       name = await UI.prompt("方案名稱", v ? v.name : mainName(day));
     if (name == null || !name.trim()) return;
     const n = name.trim().slice(0, 30);
-    if (v) saveVariants(day, variantsOf(day).map((x) => (x === v ? { ...x, name: n } : x)));
+    if (v) saveVariants(day, variantsOf(day).map((x) => (x.id === v.id ? { ...x, name: n } : x)));
     else saveVariants(day, variantsOf(day), { mainName: n });
     refreshPlan();
   }
@@ -104,7 +123,7 @@
     const v = viewedVariant(day);
     if (!v) return;
     const old = { id: v.id, name: mainName(day), stops: (planEdits[day]?.stops || []).map(stopFields) },
-      variants = variantsOf(day).map((x) => (x === v ? old : x));
+      variants = variantsOf(day).map((x) => (x.id === v.id ? old : x));
     planEdits = { ...planEdits, [day]: { ...planEdits[day], stops: v.stops, variants, mainName: v.name } };
     window.Together.savePlanDay(day, v.stops, { variants, mainName: v.name });
     planView = { ...planView, [day]: null };
@@ -114,7 +133,7 @@
   async function deleteVariant(day) {
     const v = viewedVariant(day);
     if (!v || !(await UI.confirm(`刪除「${v.name}」？`, { text: "主要方案及其他方案不受影響。", danger: true, ok: "刪除" }))) return;
-    saveVariants(day, variantsOf(day).filter((x) => x !== v));
+    saveVariants(day, variantsOf(day).filter((x) => x.id !== v.id));
     planView = { ...planView, [day]: null };
     refreshPlan();
   }
@@ -138,7 +157,7 @@
     if (current === "plan") refreshPlan();
     else if (current === "notebook" && $("#notebookResults")) notebookResults();
     else if (current === "jrpass") $("#app").innerHTML = renderJrPass();
-    else if (current === "home" && !$("#detail").open) render();
+    else if (current === "home") refreshHome();
   }
   function refreshPlan() {
     const j = $(".journey-day");

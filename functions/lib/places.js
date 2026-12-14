@@ -2,7 +2,7 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import sharp from 'sharp';
 import { getFirestore } from 'firebase-admin/firestore';
-import { DEEPSEEK_API_KEY, MAPS_EMBED_KEY, PLACES_API_KEY, askDeepSeek, deepseekTool, requireMember, tripInfo, useQuota } from './base.js';
+import { DEEPSEEK_API_KEY, MAPS_EMBED_KEY, PLACES_API_KEY, askDeepSeek, decodePath, deepseekTool, requireMember, tripInfo, useQuota } from './base.js';
 
 // Place lookup: a companion pastes a Google Maps link on 探索; we resolve it (short links included),
 // then ask the Places API for the details that pre-fill the place form.
@@ -32,7 +32,7 @@ async function resolveMapsUrl(raw) {
 }
 
 function parseMapsUrl(url) {
- const path = decodeURIComponent(url.pathname);
+ const path = decodePath(url.pathname);
  const name = path.match(/\/place\/([^/]+)/)?.[1]?.replace(/\+/g, ' ');
  const pin = url.href.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || path.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
  const q = url.searchParams.get('q') || url.searchParams.get('query');

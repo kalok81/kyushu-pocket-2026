@@ -18,4 +18,5 @@ for (const f of ['auth','firestore','app-check']) {
 execFileSync(process.execPath, ['scripts/build.mjs', '--check'], { stdio: 'inherit' });
 execFileSync(process.execPath, ['scripts/test-nearby.mjs'], { stdio: 'inherit' });
 execFileSync(process.execPath, ['scripts/test-split.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['scripts/test-plan-merge.mjs'], { stdio: 'inherit' });
 console.log('Website shell, privacy and syntax checks passed.');

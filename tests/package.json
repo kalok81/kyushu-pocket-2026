@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node smoke.mjs && node layout.mjs",
+    "test": "node smoke.mjs && node regress.mjs && node layout.mjs",
     "smoke": "node smoke.mjs",
     "layout": "node layout.mjs"
   },

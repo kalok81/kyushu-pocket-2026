@@ -28,7 +28,7 @@
     if (current === "explore" && $("#results")) renderResults();
     else if (current === "notebook" && $("#notebookResults")) notebookResults();
     else if (current === "nearby") nearbyResults();
-    else if (current === "home") render();
+    else if (current === "home") refreshHome();
     else if (current === "plan") refreshPlan();
   }
   const placeFields = [
@@ -92,7 +92,7 @@
   const placePhotoHtml = (photo, by) =>
     `${
       photo
-        ? `<figure class="place-photo"><img src="data:image/jpeg;base64,${photo}" alt=""><figcaption>${esc(photoCredit(by))}</figcaption>${Kit.btn("移除相片", { icon: "x", iconOnly: true, size: "sm", cls: "place-photo-del", attrs: { "data-place-photo-del": true } })}</figure>`
+        ? `<figure class="place-photo"><img src="${Kit.photo(photo)}" alt=""><figcaption>${esc(photoCredit(by))}</figcaption>${Kit.btn("移除相片", { icon: "x", iconOnly: true, size: "sm", cls: "place-photo-del", attrs: { "data-place-photo-del": true } })}</figure>`
         : ""
     }<div class="place-photo-actions">${Kit.btn(photo ? "換 Google 相片" : "選 Google 相片", { size: "sm", variant: "secondary", icon: "image", attrs: { "data-place-photo-pick": true } })}${Kit.fileBtn("上載相片", { size: "sm", variant: "secondary", icon: "camera", input: { "data-place-photo-file": true } })}</div><div id="placePhotoPick"></div>`;
   async function pickPlacePhoto() {
@@ -106,7 +106,7 @@
       pickedPhotos = list;
       if (!$("#placePhotoPick")) return;
       $("#placePhotoPick").innerHTML = list.length
-        ? `<p class="note">揀一張做地點相片：</p><div class="photo-pick">${list.map((p, k) => `<button type="button" data-place-photo-use="${k}" aria-label="用第 ${k + 1} 張相片"><img src="data:image/jpeg;base64,${p.photo}" alt=""></button>`).join("")}</div>`
+        ? `<p class="note">揀一張做地點相片：</p><div class="photo-pick">${list.map((p, k) => `<button type="button" data-place-photo-use="${k}" aria-label="用第 ${k + 1} 張相片"><img src="${Kit.photo(p.photo)}" alt=""></button>`).join("")}</div>`
         : '<p class="note">Google 地圖沒有這個地點的其他相片，可以上載自己的相片。</p>';
     } catch (e) {
       console.error(e);
@@ -261,9 +261,7 @@
       lat: Number.isFinite(lat) ? lat : (points[0]?.lat ?? null),
       lng: Number.isFinite(lng) ? lng : (points[0]?.lng ?? null),
       points: points.length > 1 ? points : [],
-      mapsUrl: String(v.get("mapsUrl") || "")
-        .trim()
-        .slice(0, 500),
+      mapsUrl: webUrl(v.get("mapsUrl")),
       photo: String(v.get("photo") || "") || null,
       photoBy: String(v.get("photoBy") || "").slice(0, 60),
     });
@@ -293,7 +291,7 @@
         const at = slotEnd(list, Number(f.dataset.slot));
         stop.time = list[at].time;
         savePlan(day, [...list.slice(0, at + 1), stop, ...list.slice(at + 1)]);
-      } else savePlan(day, insertByTime(list, stop));
+      } else savePlan(day, legsChanged(list, insertByTime(list, stop)));
     }
     $("#detail").close();
   }

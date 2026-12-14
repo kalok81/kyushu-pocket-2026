@@ -38,8 +38,9 @@ export const manageTrip = onCall({ region: 'asia-northeast1', enforceAppCheck: t
  if (!trip.exists || !(trip.get('members') || []).includes(me)) throw new HttpsError('permission-denied', '你不是這個旅程的旅伴。');
  if (action === 'update') {
   const fields = tripFields({ ...trip.data(), ...d });
-  const center = fields.destination !== trip.get('destination') ? await geocode(fields.destination) : null;
-  await ref.update({ ...fields, ...(center ? { center: { lat: center.lat, lng: center.lng }, country: center.country } : {}) });
+  // a new destination not found on the map has no position (asked again at the next change), rather than the old one's
+  const moved = fields.destination !== trip.get('destination'), center = moved || !trip.get('center') ? await geocode(fields.destination) : null;
+  await ref.update({ ...fields, ...(center ? { center: { lat: center.lat, lng: center.lng }, country: center.country } : moved ? { center: null, country: '' } : {}) });
   return { ok: true };
  }
  if (action === 'addMember') {

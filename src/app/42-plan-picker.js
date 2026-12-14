@@ -197,7 +197,7 @@
       const at = Number(box.dataset.at);
       savePlan(day, legsChanged(list, [...list.slice(0, at), make(""), ...list.slice(at)]));
       box.dataset.at = at + 1;
-    } else savePlan(day, insertByTime(list, make(($("#ppTime")?.value || "").trim())));
+    } else savePlan(day, legsChanged(list, insertByTime(list, make(($("#ppTime")?.value || "").trim()))));
     toast(`已加入 D${day}：${spot || hotel ? p.name : p.v[1]}`);
     ppResults();
   }
@@ -220,7 +220,8 @@
     const v = new FormData(f),
       day = Number(v.get("day")),
       stop = placeStop(p, String(v.get("time") || "").trim());
-    savePlan(day, insertByTime(stopsFor(day), stop));
+    const list = stopsFor(day);
+    savePlan(day, legsChanged(list, insertByTime(list, stop)));
     $("#detail").close();
     toast(`已加入 D${day} 行程${closedNote(resolveStop(stop), day)}`);
   }

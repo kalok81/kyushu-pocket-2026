@@ -17,12 +17,14 @@ service cloud.firestore {
     function expenseCat(v) { return v in ['food', 'transport', 'shopping', 'stay', 'fun', 'other']; }
     function day(v) { return v is int && v >= 1 && v <= 60; }
     function text(v, max) { return v is string && v.size() <= max; }
+    // A web address, or nothing: never javascript: and the like, as the site shows it as a link.
+    function webOrEmpty(v) { return text(v, 500) && (v == '' || v.matches('^https?://.*')); }
     // Booking documents uploaded to Storage (trips/{t}/docs/), listed on the hotel or flight.
     function docsValid(d) { return !('docs' in d) || (d.docs is list && d.docs.size() <= 6); }
     function hotelValid(d) {
       return d.keys().hasOnly(['name', 'address', 'checkIn', 'checkOut', 'mapsUrl', 'lat', 'lng', 'note', 'docs', 'by', 'byName', 'at', 'createdAt']) && docsValid(d)
         && text(d.name, 100) && d.name.size() > 0 && text(d.address, 200) && text(d.checkIn, 10) && text(d.checkOut, 10)
-        && text(d.mapsUrl, 500) && text(d.note, 500)
+        && webOrEmpty(d.mapsUrl) && text(d.note, 500)
         && (d.lat == null || d.lat is number) && (d.lng == null || d.lng is number);
     }
     // 活動: events during the trip (dates, hours, venue), shown on the 活動 page and addable to a day's plan
@@ -160,14 +162,15 @@ service cloud.firestore {
           && (d.base == null || text(d.base, 20)) && d.fields is list && d.fields.size() == 12
           && d.cats is list && d.cats.size() <= 4
           && (d.lat == null || d.lat is number) && (d.lng == null || d.lng is number)
-          && text(d.mapsUrl, 500) && d.deleted is bool;
+          && webOrEmpty(d.mapsUrl) && d.deleted is bool;
       }
       // Companion edits to 探索: new places, or edits/deletions keyed by the Sheet place id.
       match /places/{id} {
         allow read, delete: if tripMember();
         allow create: if tripMember() && owned() && placeValid(request.resource.data)
           && (request.resource.data.base == null || request.resource.data.base == id);
-        allow update: if tripMember() && placeValid(request.resource.data) && request.resource.data.base == resource.data.base;
+        allow update: if tripMember() && placeValid(request.resource.data) && request.resource.data.base == resource.data.base
+          && request.resource.data.get('by', '') == resource.data.get('by', '');
       }
       match /shopping/{id} {
         allow read, delete: if tripMember();

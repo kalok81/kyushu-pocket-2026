@@ -22,6 +22,7 @@
           stop();
           state.user = user;
           if (!user) {
+            if (loggingOut) return; // logout() clears the phone first, then reloads
             if (started) return location.reload();
             state.status = "signedOut";
             refresh();
@@ -115,6 +116,7 @@
   }
   function listen() {
     const { fs, db } = fb;
+    loadPlanPending();
     const watch = (name) =>
       fs.onSnapshot(
         tcol(name),
@@ -138,7 +140,10 @@
             if (started) T().applyPlaceEdits(state.places);
             else start();
           }
-          if (name === "planDays" && started) T().applyPlanEdits(planMap());
+          if (name === "planDays") {
+            showPlans();
+            if (planWaiting()) sendPlans();
+          }
           if ((name === "hotels" || name === "flights" || name === "events") && started) {
             T().refreshLists();
             const box = $("#detailBody [data-docs-for]");
@@ -200,8 +205,24 @@
     syncFavorites();
     setTimeout(geocodeShopping, 1500);
   }
+  // Changes this phone has not sent yet (every list, the plan and photos waiting for the AI)
+  const unsent = () =>
+    planWaiting() +
+    jobs.filter((j) => j.uploading).length +
+    ["notes", "expenses", "checklist", "members", "shopping", "places", "hotels", "flights", "events"].reduce((t, k) => t + state[k].filter((x) => x.pending).length, 0);
+  let loggingOut = false;
   async function logout() {
     if (!(await UI.confirm("確定登出？", { text: "登出後，這部手機會刪除已下載的旅程資料。", ok: "登出" }))) return;
+    if (unsent() && navigator.onLine) {
+      toast("正在同步未儲存的修改…");
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      await Promise.race([Promise.all([sendPlans(), fb.fs.waitForPendingWrites(fb.db).catch(() => {})]), wait(10000)]);
+      await wait(300); // the lists hear that their writes arrived
+    }
+    const left = unsent();
+    if (left && !(await UI.confirm(`有 ${left} 項修改未同步`, { text: "現在登出會永久失去這些修改。請先連接網絡，待同步完成後再登出。", ok: "放棄修改並登出", cancel: "先不登出", danger: true }))) return;
+    loggingOut = true;
+    dropPlanPending();
     try {
       await fb.A.signOut(fb.auth);
       await fb.fs.terminate(fb.db);

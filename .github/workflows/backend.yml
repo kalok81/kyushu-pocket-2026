@@ -34,8 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -47,11 +45,9 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v2
       - name: Release rules
         run: node scripts/deploy-rules.mjs
-      - name: Deploy functions (when functions/ changed, or run by hand)
+      # Always, not only when this push changed functions/: an earlier push may have failed, or been replaced in the queue.
+      - name: Deploy functions
         run: |
-          if [ "${{ github.event_name }}" = push ] && ! git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" | grep -q '^functions/'; then
-            echo "functions/ unchanged"; exit 0
-          fi
           F=$PWD/functions
           COMMON="--project=kyushu-2e307 --gen2 --region=asia-northeast1 --runtime=nodejs22 --source=$F --memory=256Mi --max-instances=3 --quiet"
           FIRESTORE="--trigger-location=asia-northeast1 --trigger-event-filters=type=google.cloud.firestore.document.v1.written --trigger-event-filters=database=(default)"
@@ -63,7 +59,7 @@ jobs:
           deploy translateNames $FIRESTORE --trigger-event-filters-path-pattern=document='trips/{trip}/{col}/{id}' --set-secrets=$DS,$PL --timeout=180s
           deploy findBuyPlaces --trigger-http --set-secrets=$DS,$PL --timeout=90s
           deploy aiRoutes --trigger-http --set-secrets=$DS --timeout=120s
-          deploy planDay --trigger-http --set-secrets=$DS,$PL,$RA --timeout=120s
+          deploy planDay --trigger-http --set-secrets=$DS,$PL,$RA --timeout=200s
           deploy discoverPlaces --trigger-http --set-secrets=$DS,$PL --timeout=120s
           deploy lookupPlace --trigger-http --set-secrets=$PL,$DS,$ME --timeout=60s
           deploy suggestRoutes --trigger-http --set-secrets=$PL,$RA --timeout=40s

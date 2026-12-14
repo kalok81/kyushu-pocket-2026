@@ -12,6 +12,8 @@
           return false;
         }
       }),
+    // a single web address as saved with a place or hotel, or nothing
+    webUrl = (s) => (/^https?:\/\//i.test(String(s || "").trim()) ? String(s).trim().slice(0, 500) : ""),
     link = (u, label) => Kit.btn(esc(label), { href: u, external: true, size: "sm" }),
     maps = (s) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s),
     route = (s) => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(s);
@@ -57,7 +59,7 @@
     saved = new Set(ids);
     storage.set("kyushu-saved-v1", [...saved]);
     savedChanged();
-    if (current === "home") render();
+    if (current === "home") refreshHome();
   }
   // One star on or off: this device, the companion's synced list, and every list showing it
   function markSaved(id, on) {

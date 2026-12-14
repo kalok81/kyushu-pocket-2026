@@ -19,7 +19,7 @@
       cls: "ask-tr",
       top: `<span class="card-meta">${esc(askTime(t.at))}</span>${Kit.btn("刪除這個翻譯", { icon: "trash", iconOnly: true, variant: "ghost", size: "sm", attrs: { "data-ask-tr-del": k } })}`,
       title: esc(t.title || "翻譯"),
-      body: `${k === 0 && askState.photo ? `<img class="ask-photo" src="data:image/jpeg;base64,${askState.photo}" alt="">` : ""}${t.summary ? `<p>${esc(t.summary)}</p>` : ""}${items}${t.tips ? `<p class="note ask-tips">${icon("sparkles")} ${esc(t.tips)}</p>` : ""}`,
+      body: `${k === 0 && askState.photo ? `<img class="ask-photo" src="${Kit.photo(askState.photo)}" alt="">` : ""}${t.summary ? `<p>${esc(t.summary)}</p>` : ""}${items}${t.tips ? `<p class="note ask-tips">${icon("sparkles")} ${esc(t.tips)}</p>` : ""}`,
     });
   }
   function askTranslations() {

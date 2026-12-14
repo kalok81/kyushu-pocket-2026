@@ -1,6 +1,8 @@
 export const getFunctions=()=>({});
 // Canned route suggestions and place lookup (Google Maps links); other functions are unavailable in tests.
+// globalThis.__fnWait: a promise the answers wait for, so a test can change things meanwhile.
 export const httpsCallable=(f,name)=>async data=>{
+ await globalThis.__fnWait;
  if(name==='suggestRoutes'&&data.mode==='TRANSIT'&&window.yahooNext){window.yahooNext=false;window.routeRequest=data;return {data:{estimated:false,source:'yahoo',options:[{minutes:20,meters:0,fare:{currency:'JPY',amount:210},steps:[{mode:'WALK',minutes:3,meters:0},{mode:'TRANSIT',vehicle:'SUBWAY',line:'東京メトロ銀座線',headsign:'浅草',from:'上野',to:'浅草',stops:3,depart:'08:10',arrive:'08:15',minutes:5,platform:'1番線'},{mode:'WALK',minutes:4,meters:0}]}]}}}
  if(name==='suggestRoutes'&&data.mode==='TRANSIT'&&window.noTransitNext){window.noTransitNext=false;return {data:{estimated:false,options:[],noTransit:true}}}
  if(name==='suggestRoutes'){window.routeRequest=data;return {data:{estimated:false,source:data.country==='JP'&&data.mode==='TRANSIT'?'navitime':undefined,options:data.mode==='WALK'?[{minutes:12,meters:950,fare:null,steps:[{mode:'WALK',minutes:12,meters:950}]}]:[{minutes:14,meters:3200,fare:{currency:'JPY',amount:210},steps:[{mode:'WALK',minutes:4,meters:300},{mode:'TRANSIT',vehicle:'SUBWAY',line:'銀座線',headsign:'渋谷',from:'上野',to:'淺草',stops:3,depart:'10:07',arrive:'10:12',minutes:5},{mode:'WALK',minutes:5,meters:400}]}]}}}

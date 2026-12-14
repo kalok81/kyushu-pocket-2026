@@ -73,6 +73,16 @@ window.Together = (() => {
       ref = fs.doc(tcol("receiptJobs"));
     return { id: ref.id, ref, sent: fs.setDoc(ref, { ...data, status: "pending", by: state.user.uid, byName: me().name, at: Date.now(), createdAt: fs.serverTimestamp() }) };
   }
+  // The function marks a job failed when it runs out of time; if even that never comes (it crashed), the page stops
+  // waiting a little later. waiting: still the job the page waits for.
+  const JOB_WAIT = 200000;
+  function jobTimeout(id, waiting, stop) {
+    setTimeout(() => {
+      if (!waiting()) return;
+      stop();
+      fb.fs.deleteDoc(jobRef(id)).catch(() => {});
+    }, JOB_WAIT);
+  }
   function add(name, data) {
     const { fs, db } = fb,
       u = state.user;
@@ -177,6 +187,7 @@ window.Together = (() => {
           stop();
           state.user = user;
           if (!user) {
+            if (loggingOut) return; // logout() clears the phone first, then reloads
             if (started) return location.reload();
             state.status = "signedOut";
             refresh();
@@ -270,6 +281,7 @@ window.Together = (() => {
   }
   function listen() {
     const { fs, db } = fb;
+    loadPlanPending();
     const watch = (name) =>
       fs.onSnapshot(
         tcol(name),
@@ -293,7 +305,10 @@ window.Together = (() => {
             if (started) T().applyPlaceEdits(state.places);
             else start();
           }
-          if (name === "planDays" && started) T().applyPlanEdits(planMap());
+          if (name === "planDays") {
+            showPlans();
+            if (planWaiting()) sendPlans();
+          }
           if ((name === "hotels" || name === "flights" || name === "events") && started) {
             T().refreshLists();
             const box = $("#detailBody [data-docs-for]");
@@ -355,8 +370,24 @@ window.Together = (() => {
     syncFavorites();
     setTimeout(geocodeShopping, 1500);
   }
+  // Changes this phone has not sent yet (every list, the plan and photos waiting for the AI)
+  const unsent = () =>
+    planWaiting() +
+    jobs.filter((j) => j.uploading).length +
+    ["notes", "expenses", "checklist", "members", "shopping", "places", "hotels", "flights", "events"].reduce((t, k) => t + state[k].filter((x) => x.pending).length, 0);
+  let loggingOut = false;
   async function logout() {
     if (!(await UI.confirm("確定登出？", { text: "登出後，這部手機會刪除已下載的旅程資料。", ok: "登出" }))) return;
+    if (unsent() && navigator.onLine) {
+      toast("正在同步未儲存的修改…");
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      await Promise.race([Promise.all([sendPlans(), fb.fs.waitForPendingWrites(fb.db).catch(() => {})]), wait(10000)]);
+      await wait(300); // the lists hear that their writes arrived
+    }
+    const left = unsent();
+    if (left && !(await UI.confirm(`有 ${left} 項修改未同步`, { text: "現在登出會永久失去這些修改。請先連接網絡，待同步完成後再登出。", ok: "放棄修改並登出", cancel: "先不登出", danger: true }))) return;
+    loggingOut = true;
+    dropPlanPending();
     try {
       await fb.A.signOut(fb.auth);
       await fb.fs.terminate(fb.db);
@@ -685,20 +716,21 @@ window.Together = (() => {
     const src = group.map((d) => jobs.find((j) => j.id === d.key) || {}),
       hashes = src.flatMap((j) => j.hashes || []).slice(0, 4),
       stored = src.flatMap((j) => j.photos || []);
-    queueJob({
+    const job = queueJob({
       images,
       hashes,
       file: group
         .map((d) => d.file)
         .join(" + ")
         .slice(0, 120),
-    }).sent.then(
-      (ref) => {
+    });
+    job.sent.then(
+      () => {
         group.forEach((d) => {
           fs.deleteDoc(jobRef(d.key)).catch(() => {});
           delete localEdits[d.key];
         });
-        if (stored.length && stored.length <= 4) fs.updateDoc(ref, { photos: stored }).catch(() => {});
+        if (stored.length && stored.length <= 4) fs.updateDoc(job.ref, { photos: stored }).catch((e) => console.error("merged receipt photos", e));
       },
       () => toast("未能合併，請再試。"),
     );
@@ -1111,7 +1143,7 @@ window.Together = (() => {
     return `<article class="card tg-item">${itemTop(n, day + place, [noteEditItem(n), del("notes", n)])}<p class="tg-text">${linkify(n.text)}</p>${notePhotos(n)}${n.url ? `<div class="links">${noteLink(n)}</div>` : ""}</article>`;
   }
   function syncText() {
-    const pending = ["notes", "expenses", "shopping", "checklist"].reduce((t, k) => t + state[k].filter((x) => x.pending).length, 0);
+    const pending = unsent();
     return navigator.onLine ? (pending ? `${pending} 項同步中…` : "已同步") : "離線中 · 修改會在有網絡時同步";
   }
   // Sync line on the together pages: only shown while offline or while changes are still being sent.
@@ -1132,7 +1164,7 @@ window.Together = (() => {
   }
   // 寫筆記 from the plan: the note form with that day chosen
   function dayNote(day) {
-    state.noteEdit = null;
+    endNoteEdit();
     state.noteKind = "note";
     const tab = state.tab;
     state.tab = "notes";
@@ -1141,6 +1173,13 @@ window.Together = (() => {
     const sel = $('#detail [data-tg-form="note"] [name=day]');
     if (sel) sel.value = String(day);
   }
+  // Leaving an edit, saved or not: its photos must not end up in the next note
+  function endNoteEdit() {
+    if (state.noteEdit) notePhotoDraft = [];
+    state.noteEdit = null;
+  }
+  // (the event comes after the sheet closed; another note may be open by then)
+  addEventListener("DOMContentLoaded", () => $("#detail").addEventListener("close", () => !$("#detail").open && endNoteEdit()));
   function editNote(id) {
     const n = state.notes.find((x) => x.id === id);
     if (!n) return;
@@ -1344,6 +1383,164 @@ window.Together = (() => {
       },
     };
   }
+  // ---- Day plans: saving without overwriting a companion's changes ----
+  // planDays/{day} holds the whole day, so two people changing one day (or someone offline) would replace each other's
+  // work. A change is kept on the phone (localStorage, so it survives closing the page offline) with the day as it was
+  // before it, then written in a transaction that merges it with what is on the server now: only the parts changed here
+  // are replaced. When both changed the stops of the same 方案, the companion's stay and ours become a new 方案.
+  const PLAN_FIELDS = ["stops", "label", "hotel", "variants", "mainName"],
+    MAX_VARIANTS = 8;
+  // Plain copy with only the day's own fields (undefined values dropped), or null for no document
+  const dayCore = (d) => (d ? JSON.parse(JSON.stringify(Object.fromEntries(PLAN_FIELDS.filter((k) => d[k] != null).map((k) => [k, d[k]])))) : null);
+  // Firestore returns map keys in its own order: compare with the keys sorted
+  const canon = (v) =>
+    Array.isArray(v)
+      ? `[${v.map(canon).join()}]`
+      : v && typeof v === "object"
+        ? `{${Object.keys(v).sort().map((k) => `${k}:${canon(v[k])}`).join()}}`
+        : JSON.stringify(v ?? null);
+  const sameValue = (a, b) => canon(a) === canon(b);
+  // Stops compared by what people change: a stop linked to a place or hotel is saved with a fresh copy of its name and
+  // address, and older days lack the fields that are empty, which are no changes.
+  const LINK_COPY = ["title", "area", "detail", "target", "ref", "lat", "lng"],
+    stopsText = (list) =>
+      canon((list || []).map((s) => Object.fromEntries(Object.entries(s).filter(([k, v]) => v !== "" && v != null && v !== false && !((s.placeId || s.hotelId) && LINK_COPY.includes(k)))))),
+    sameStops = (a, b) => stopsText(a) === stopsText(b);
+  // base: the day before our change; mine: after it; server: now. Returns the day to write (null = no document), the
+  // names of 方案 added for conflicts (kept) and of those that no longer fit (lost); cleared: a clearing not done.
+  function mergeDay(base, mine, server, who, newId) {
+    if (sameValue(base, server) || sameValue(mine, server)) return { doc: mine, kept: [], lost: [], cleared: false };
+    if (!mine) return { doc: server, kept: [], lost: [], cleared: !!server };
+    if (!server) return { doc: mine, kept: [], lost: [], cleared: false };
+    const b = base || {},
+      extra = [],
+      pick = (k) => (sameValue(b[k], mine[k]) ? server[k] : mine[k]),
+      // one 方案 changed on both sides: theirs stays, ours is added
+      slot = (o, m, s) => {
+        const mineNew = !sameStops(o?.stops, m.stops),
+          both = mineNew && !sameStops(o?.stops, s.stops) && !sameStops(m.stops, s.stops);
+        if (both) extra.push({ id: `${newId}${extra.length}`, name: `${String(m.name || "方案").slice(0, 16)}（${String(who).slice(0, 6)}的改動）`, stops: m.stops || [] });
+        return { ...s, stops: both || !mineNew ? s.stops : m.stops, name: both || m.name === o?.name ? s.name : m.name };
+      };
+    const main = slot({ name: b.mainName, stops: b.stops || [] }, { name: mine.mainName, stops: mine.stops || [] }, { name: server.mainName, stops: server.stops || [] });
+    const of = (d, id) => (d.variants || []).find((v) => v.id === id),
+      ids = [...new Set([...(server.variants || []), ...(mine.variants || [])].map((v) => v.id))],
+      variants = ids
+        .map((id) => {
+          const o = of(b, id),
+            m = of(mine, id),
+            s = of(server, id);
+          if (m && s) return slot(o, m, s);
+          // deleted on one side: gone, unless the other side changed it meanwhile
+          const left = m || s;
+          return o && o.name === left.name && sameStops(o.stops, left.stops) ? null : left;
+        })
+        .filter(Boolean);
+    const all = [...variants, ...extra],
+      fits = all.slice(0, MAX_VARIANTS),
+      doc = { stops: main.stops, label: pick("label"), hotel: pick("hotel"), variants: fits, mainName: main.name || (fits.length ? "方案 1" : undefined) };
+    return {
+      doc: dayCore(doc),
+      kept: extra.filter((v) => fits.includes(v)).map((v) => v.name),
+      lost: all.slice(MAX_VARIANTS).map((v) => v.name),
+      cleared: false,
+    };
+  }
+  // day → { base, mine }: changes not on the server yet
+  let planPending = {},
+    planTimer = 0;
+  const planBusy = new Set(),
+    planKey = () => `pocket-plan:${state.user?.uid}:${tripId}`,
+    planWaiting = () => Object.keys(planPending).length,
+    serverDay = (day) => dayCore(state.planDays.find((d) => Number(d.id) === Number(day)));
+  function keepPlanPending() {
+    try {
+      planWaiting() ? localStorage.setItem(planKey(), JSON.stringify(planPending)) : localStorage.removeItem(planKey());
+    } catch {
+      if (!navigator.onLine) toast("這部手機未能保存離線改動，上網前請不要關閉網頁。");
+    }
+  }
+  // Changes left from an earlier visit, sent once the day plans have loaded
+  function loadPlanPending() {
+    try {
+      planPending = JSON.parse(localStorage.getItem(planKey()) || "{}") || {};
+    } catch {
+      planPending = {};
+    }
+  }
+  function dropPlanPending() {
+    planPending = {};
+    clearTimeout(planTimer);
+    try {
+      localStorage.removeItem(planKey());
+    } catch {}
+  }
+  // The days to show: the server's, with our unsent changes on top
+  const planMap = () => {
+    const out = Object.fromEntries(state.planDays.map((d) => [Number(d.id), d]));
+    for (const [day, p] of Object.entries(planPending)) p.mine ? (out[day] = p.mine) : delete out[day];
+    return out;
+  };
+  const showPlans = () => started && T().applyPlanEdits(planMap());
+  // change: the fields that change, or null to clear the day
+  function editPlanDay(day, change) {
+    const p = planPending[day],
+      base = p ? p.base : serverDay(day),
+      now = p ? p.mine : base;
+    planPending = { ...planPending, [day]: { base, mine: change && dayCore({ stops: [], ...now, ...change }) } };
+    keepPlanPending();
+    showPlans();
+    sendPlanDay(day);
+  }
+  const GIVE_UP = ["permission-denied", "invalid-argument", "not-found"];
+  async function sendPlanDay(day) {
+    if (planBusy.has(String(day))) return;
+    planBusy.add(String(day));
+    const { fs, db } = fb,
+      ref = tdoc("planDays", day);
+    try {
+      while (planPending[day] && navigator.onLine && state.user) {
+        const sent = planPending[day],
+          stamp = { by: state.user.uid, byName: String(me().name).slice(0, 40), at: Date.now() };
+        let out;
+        await fs.runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          out = mergeDay(sent.base, sent.mine, snap.exists() ? dayCore(snap.data()) : null, stamp.byName, Date.now().toString(36));
+          out.doc ? tx.set(ref, { ...out.doc, ...stamp }) : tx.delete(ref);
+        });
+        // until the listener brings it, this is the server's day
+        state.planDays = [...state.planDays.filter((d) => Number(d.id) !== Number(day)), ...(out.doc ? [{ ...out.doc, ...stamp, id: String(day) }] : [])];
+        const next = planPending[day];
+        if (!next) break; // signed out meanwhile
+        if (next === sent) {
+          const { [day]: _sent, ...rest } = planPending;
+          planPending = rest;
+        } else planPending = { ...planPending, [day]: { base: sent.mine, mine: next.mine } };
+        keepPlanPending();
+        if (!sameValue(out.doc, sent.mine)) showPlans();
+        if (out.lost.length) toast(`D${day} 的方案已滿，未能保留：${out.lost.join("、")}`);
+        else if (out.kept.length) toast(`旅伴同時改了 D${day}，你的改動已另存為「${out.kept.join("、")}」`);
+        else if (out.cleared) toast(`旅伴剛剛改了 D${day}，所以沒有清空`);
+        refresh();
+      }
+    } catch (e) {
+      console.error("plan", e);
+      if (GIVE_UP.includes(e?.code)) {
+        const { [day]: _bad, ...rest } = planPending;
+        planPending = rest;
+        keepPlanPending();
+        showPlans();
+        toast("未能儲存行程，請再試。");
+      } else {
+        clearTimeout(planTimer);
+        planTimer = setTimeout(sendPlans, 15000);
+      }
+    } finally {
+      planBusy.delete(String(day));
+    }
+  }
+  const sendPlans = () => Promise.all(Object.keys(planPending).map(sendPlanDay));
+  addEventListener("online", () => fb && state.status === "ready" && sendPlans());
   // ---- Trip data used by the trip page: places, day plans, hotels, flights, documents, favourites ----
   async function aiRoutes(data) {
     if (!navigator.onLine) throw new Error("offline");
@@ -1422,22 +1619,9 @@ window.Together = (() => {
     fb.fs.deleteDoc(tdoc("places", place.overlayId)).catch(() => toast("未能刪除，請再試。"));
   }
   // Day plans: planDays/{day} holds the stop list and title of that day, and its other 方案 (variants, mainName);
-  // deleting it clears the day. extra: the 方案 fields when they change.
-  const planMap = () => Object.fromEntries(state.planDays.map((d) => [Number(d.id), d]));
-  function savePlanDay(day, stops, extra = {}) {
-    fb.fs
-      .setDoc(tdoc("planDays", String(day)), { stops, ...extra, by: state.user.uid, byName: me().name, at: Date.now() }, { merge: true })
-      .catch(() => toast("未能儲存行程，請再試。"));
-  }
-  function setDayLabel(day, label, stops, extra = {}) {
-    fb.fs
-      .setDoc(
-        tdoc("planDays", String(day)),
-        { stops, label, ...extra, by: state.user.uid, byName: me().name, at: Date.now() },
-        { merge: true },
-      )
-      .catch(() => toast("未能儲存，請再試。"));
-  }
+  // deleting it clears the day. extra: the 方案 fields when they change. Written by 39-plan-sync.js.
+  const savePlanDay = (day, stops, extra = {}) => editPlanDay(day, { stops, ...extra });
+  const setDayLabel = (day, label, stops, extra = {}) => editPlanDay(day, { stops, label, ...extra });
   // Hotels, flights, shopping and notes for the trip page (住宿, 機票, 資料簿).
   const tripLists = () => ({ hotels: state.hotels, flights: state.flights, events: state.events, shopping: state.shopping, notes: state.notes });
   function saveItem(name, id, data) {
@@ -1543,16 +1727,14 @@ window.Together = (() => {
       d = x?.docs?.find((d) => d.path === path);
     if (!d || !(await UI.confirm(`刪除「${d.name}」？`, { text: "所有旅伴都會看不到這個文件。", danger: true, ok: "刪除" })))
       return;
-    await fb.fs.updateDoc(tdoc(kind, id), { docs: x.docs.filter((v) => v.path !== path) }).then(
+    await fb.fs.updateDoc(tdoc(kind, id), { docs: fb.fs.arrayRemove(d) }).then(
       () => dropPhotos([path]),
       () => toast("未能刪除，請再試。"),
     );
   }
   function resetPlanDay(day) {
-    fb.fs.deleteDoc(tdoc("planDays", String(day))).then(
-      () => toast("已清空這天"),
-      () => toast("未能清空，請再試。"),
-    );
+    editPlanDay(day, null);
+    toast("已清空這天");
   }
   // Favourites: members/{uid}.saved. The first time, seed with this device's stars.
   function syncFavorites() {
@@ -1675,7 +1857,7 @@ window.Together = (() => {
   }
   // Shopping list: item photos are stored inline (small JPEG) so they stay readable offline.
   let shopPhoto = null;
-  const photoSrc = (b64) => `data:image/jpeg;base64,${b64}`;
+  const photoSrc = Kit.photo;
   // Shopping categories (shopping/{id}.cat); the product AI picks one, and companions can change it.
   const SHOP_CATS = { drug: "💄 藥妝", food: "🍱 食品", fashion: "👕 衣服鞋袋", home: "🏠 生活用品", stationery: "✏️ 文具", toys: "🧸 玩具精品", electronics: "🔌 電器", other: "📦 其他" };
   const shopCat = (x) => (SHOP_CATS[x.cat] ? x.cat : "other");
@@ -1723,10 +1905,16 @@ window.Together = (() => {
       file: images ? "筆記相片" : (() => { try { return new URL(url).hostname.slice(0, 120); } catch { return "網頁"; } })(),
     });
     noteFillJob = job.id;
-    job.sent.catch(() => {
-      noteFillJob = null;
-      noteFillStatus("未能送出給 AI，請自行填寫。", false);
-    });
+    job.sent.then(
+      () => jobTimeout(job.id, () => noteFillJob === job.id, () => {
+        noteFillJob = null;
+        noteFillStatus("AI 太久沒有回覆，請自行填寫。", false);
+      }),
+      () => {
+        noteFillJob = null;
+        noteFillStatus("未能送出給 AI，請自行填寫。", false);
+      },
+    );
     noteFillStatus(images ? "AI 正在讀取相片…" : "AI 正在讀取網頁…", true);
   }
   function handleNoteFillJobs() {
@@ -2207,11 +2395,17 @@ window.Together = (() => {
     if (!navigator.onLine) return fillStatus("離線中，AI 未能辨識，請手動輸入。", false);
     const job = queueJob({ images: [image], kind: "productFill", file: "購物表格相片" });
     fillJob = job.id;
-    job.sent.catch((e) => {
-      fillJob = null;
-      fillStatus("未能上載相片給 AI，請手動輸入。", false);
-      console.error(e);
-    });
+    job.sent.then(
+      () => jobTimeout(job.id, () => fillJob === job.id, () => {
+        fillJob = null;
+        fillStatus("AI 太久沒有回覆，請手動輸入。", false);
+      }),
+      (e) => {
+        fillJob = null;
+        fillStatus("未能上載相片給 AI，請手動輸入。", false);
+        console.error(e);
+      },
+    );
     fillStatus("AI 正在辨識物品…", true);
   }
   function handleFillJobs() {
@@ -2251,10 +2445,16 @@ window.Together = (() => {
     const job = queueJob({ file: "AI 助手", ...data });
     return new Promise((ok, fail) => {
       aiWaits.set(job.id, { ok, fail });
-      job.sent.catch(() => {
-        aiWaits.delete(job.id);
-        fail(new Error("未能送出給 AI，請確認你仍在旅伴名單。"));
-      });
+      job.sent.then(
+        () => jobTimeout(job.id, () => aiWaits.has(job.id), () => {
+          aiWaits.delete(job.id);
+          fail(new Error("AI 太久沒有回覆，請再試一次。"));
+        }),
+        () => {
+          aiWaits.delete(job.id);
+          fail(new Error("未能送出給 AI，請確認你仍在旅伴名單。"));
+        },
+      );
     });
   }
   function handleAiJobs() {
@@ -2359,11 +2559,11 @@ window.Together = (() => {
     if (what.includes("places"))
       for (const p of state.places) jobs.push(fs.setDoc(ref("places", p.id), { ...strip(p), ...stamp() }));
     if (what.includes("planDays"))
-      for (const d of state.planDays)
-        if (Number(d.id) <= days) {
+      for (const [id, d] of Object.entries(planMap()))
+        if (Number(id) <= days) {
           const { stops, label, variants, mainName } = d;
           jobs.push(
-            fs.setDoc(ref("planDays", d.id), {
+            fs.setDoc(ref("planDays", id), {
               stops: stops || [],
               ...(label ? { label } : {}),
               // the day's other 方案 come along
@@ -2783,8 +2983,7 @@ window.Together = (() => {
     if (d.tg === "shopFindAll") shopAiFill();
     if (d.tg === "newEntry") {
       // after an edit, a new note starts empty
-      if (state.noteEdit) notePhotoDraft = [];
-      state.noteEdit = null;
+      endNoteEdit();
       openForm();
     }
     if (d.noteEdit) editNote(d.noteEdit);

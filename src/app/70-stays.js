@@ -48,7 +48,7 @@
       address: g("address").slice(0, 200),
       checkIn: g("checkIn"),
       checkOut: g("checkOut"),
-      mapsUrl: g("mapsUrl").slice(0, 500),
+      mapsUrl: webUrl(g("mapsUrl")),
       note: g("note").slice(0, 500),
       lat: Number.isFinite(lat) ? lat : null,
       lng: Number.isFinite(lng) ? lng : null,

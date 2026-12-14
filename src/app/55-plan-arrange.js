@@ -13,15 +13,15 @@
   const dayEndHotel = (day) => hotelNamed(days[day - 1]?.hotel);
 
   function legsChanged(before, after) {
+    // by stop, not by place: a station can be on the day twice (after holds the same objects as before, moved)
     const prevOf = (list) => {
-      const m = new Map();
-      stopGroups(list).forEach((g, n, gs) => g.forEach(({ s }) => m.set(s, n ? stopKey(gs[n - 1][0].s) : null)));
-      return m;
-    };
-    const was = new Map();
-    stopGroups(before).forEach((g, n, gs) => g.forEach(({ s }) => was.set(stopKey(s), n ? stopKey(gs[n - 1][0].s) : null)));
-    const now = prevOf(after);
-    return after.map((s) => (was.has(stopKey(s)) && was.get(stopKey(s)) === now.get(s) ? s : { ...s, transport: "", warn: "" }));
+        const m = new Map();
+        stopGroups(list).forEach((g, n, gs) => g.forEach(({ s }) => m.set(s, n ? stopKey(gs[n - 1][0].s) : null)));
+        return m;
+      },
+      was = prevOf(before),
+      now = prevOf(after);
+    return after.map((s) => (was.has(s) && was.get(s) === now.get(s) ? s : { ...s, transport: "", warn: "" }));
   }
 
   // Minutes planned at a stop: a time range the traveller typed (修改), else a usual visit length for its kind of place.
@@ -78,11 +78,11 @@
   const hasTimes = (list) => list.some((s) => startMinute(s.time) != null);
   // advice: the AI's word on the change, shown under the day's tools until the day changes again
   let planAdvice = null;
-  function changeDay(day, after, text, advice = "") {
-    const before = stopsFor(day);
+  function changeDay(day, after, text, advice = "", id = viewId(day)) {
+    const before = stopsIn(day, id);
     planAdvice = advice ? { day, text: advice } : null;
-    savePlan(day, after);
-    Kit.snack(text, { action: "復原" }).then((undo) => undo && savePlan(day, before));
+    savePlan(day, after, id);
+    offerUndo(text, [{ day, id, before }]);
   }
 
   // Drag a time slot by its handle to a new place in the day.

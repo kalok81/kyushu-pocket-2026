@@ -62,11 +62,11 @@
     if (what.includes("places"))
       for (const p of state.places) jobs.push(fs.setDoc(ref("places", p.id), { ...strip(p), ...stamp() }));
     if (what.includes("planDays"))
-      for (const d of state.planDays)
-        if (Number(d.id) <= days) {
+      for (const [id, d] of Object.entries(planMap()))
+        if (Number(id) <= days) {
           const { stops, label, variants, mainName } = d;
           jobs.push(
-            fs.setDoc(ref("planDays", d.id), {
+            fs.setDoc(ref("planDays", id), {
               stops: stops || [],
               ...(label ? { label } : {}),
               // the day's other 方案 come along

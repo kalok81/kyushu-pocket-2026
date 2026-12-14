@@ -41,7 +41,7 @@ const YAHOO_VEHICLE = n => (/新幹線/.test(n) ? 'HIGH_SPEED_TRAIN' : /汽船|�
 export async function yahooRoutes(uid, a, b, when, limit = 3) {
  const from = yahooPlace(a), to = yahooPlace(b), w = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d)(\d)$/.exec(when || '');
  if (!from || !to || !w) return null;
- await useQuota(uid, 'navi');
+ await useQuota(uid, 'yahoo');
  // Yahoo gives three routes a search and cannot leave trains out: one search by rail only (up to three), one with
  // buses of which the routes that take a bus (up to three), trains first
  const search = async bus => {

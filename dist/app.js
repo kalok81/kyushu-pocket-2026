@@ -16,6 +16,8 @@ window.startTrip = (meta = {}) => {
           return false;
         }
       }),
+    // a single web address as saved with a place or hotel, or nothing
+    webUrl = (s) => (/^https?:\/\//i.test(String(s || "").trim()) ? String(s).trim().slice(0, 500) : ""),
     link = (u, label) => Kit.btn(esc(label), { href: u, external: true, size: "sm" }),
     maps = (s) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s),
     route = (s) => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(s);
@@ -61,7 +63,7 @@ window.startTrip = (meta = {}) => {
     saved = new Set(ids);
     storage.set("kyushu-saved-v1", [...saved]);
     savedChanged();
-    if (current === "home") render();
+    if (current === "home") refreshHome();
   }
   // One star on or off: this device, the companion's synced list, and every list showing it
   function markSaved(id, on) {
@@ -451,7 +453,7 @@ window.startTrip = (meta = {}) => {
   function placeCard(p, near) {
     const [c, cls] = placeCat(p),
       on = saved.has(p.id);
-    return `<article class="card place${p.photo ? " has-photo" : ""}" data-card-place="${esc(p.id)}">${p.photo ? `<img class="place-thumb" src="data:image/jpeg;base64,${p.photo}" alt="" loading="lazy">` : ""}<div class="card-top place-top">${Kit.badge(esc(c), cls)}<span class="region" title="${esc(p.v[0])}">${esc(areaOf(p) || p.v[0])}</span>${Kit.btn(`${esc(p.v[1])} 地圖`, { href: placeMap(p), external: true, variant: "ghost", size: "sm", icon: "pin", iconOnly: true })}<button class="save btn btn-ghost btn-icon btn-sm${on ? " saved" : ""}" data-save="${p.id}" aria-label="${on ? "取消收藏" : "收藏"} ${esc(p.v[1])}" aria-pressed="${on}">${icon("star")}</button></div><h3><button type="button" class="card-title" data-place="${p.id}">${esc(p.v[1])}</button>${zhLine(p.zh)}</h3>${near && typeof near === "object" ? `<div class="distance-badge">距離約 ${Math.round(near.distance)} 米${near.point.label ? " · " + esc(near.point.label) : ""}</div>` : ""}${p.v[9]?.includes("已閉店") ? '<div class="closed">已結業 · 保留原有記錄</div>' : ""}${p.v[4] ? `<p class="feature">${esc(p.v[4])}</p>` : ""}${p.v[5] ? `<p class="hours">${icon("clock")}<span>${esc(p.v[5])}</span></p>` : ""}${buyLine(buysAt({ placeId: p.id }))}</article>`;
+    return `<article class="card place${p.photo ? " has-photo" : ""}" data-card-place="${esc(p.id)}">${p.photo ? `<img class="place-thumb" src="${Kit.photo(p.photo)}" alt="" loading="lazy">` : ""}<div class="card-top place-top">${Kit.badge(esc(c), cls)}<span class="region" title="${esc(p.v[0])}">${esc(areaOf(p) || p.v[0])}</span>${Kit.btn(`${esc(p.v[1])} 地圖`, { href: placeMap(p), external: true, variant: "ghost", size: "sm", icon: "pin", iconOnly: true })}<button class="save btn btn-ghost btn-icon btn-sm${on ? " saved" : ""}" data-save="${p.id}" aria-label="${on ? "取消收藏" : "收藏"} ${esc(p.v[1])}" aria-pressed="${on}">${icon("star")}</button></div><h3><button type="button" class="card-title" data-place="${p.id}">${esc(p.v[1])}</button>${zhLine(p.zh)}</h3>${near && typeof near === "object" ? `<div class="distance-badge">距離約 ${Math.round(near.distance)} 米${near.point.label ? " · " + esc(near.point.label) : ""}</div>` : ""}${p.v[9]?.includes("已閉店") ? '<div class="closed">已結業 · 保留原有記錄</div>' : ""}${p.v[4] ? `<p class="feature">${esc(p.v[4])}</p>` : ""}${p.v[5] ? `<p class="hours">${icon("clock")}<span>${esc(p.v[5])}</span></p>` : ""}${buyLine(buysAt({ placeId: p.id }))}</article>`;
   }
   // Place details: category and area, the main actions, then the facts as icon rows and the links as a list.
   function placeDetail(id) {
@@ -483,7 +485,7 @@ window.startTrip = (meta = {}) => {
       ],
       buys = buysAt({ placeId: p.id });
     openDialog(
-      `${p.photo ? `<figure class="place-photo detail-photo"><img src="data:image/jpeg;base64,${p.photo}" alt=""><figcaption>${esc(photoCredit(p.photoBy))}</figcaption></figure>` : ""}<div class="detail-badges">${Kit.badge(esc(cat), catCls)}<span>${esc(areaOf(p) || p.v[0])}</span></div><h2 class="detailtitle">${esc(p.v[1])}${zhLine(p.zh)}</h2>${p.v[9]?.includes("已閉店") ? '<p class="closed">已結業 · 保留原有記錄</p>' : ""}<div class="detail-actions">${Kit.btn("加入行程", { variant: "primary", icon: "plus", attrs: { "data-place-plan": p.id } })}<button class="save btn btn-outline btn-icon${on ? " saved" : ""}" data-save="${p.id}" aria-label="${on ? "取消收藏" : "收藏"}" aria-pressed="${on}">${icon("star")}</button>${Kit.btn("編輯", { icon: "edit", iconOnly: true, attrs: { "data-place-edit": p.id } })}${Kit.menu([
+      `${p.photo ? `<figure class="place-photo detail-photo"><img src="${Kit.photo(p.photo)}" alt=""><figcaption>${esc(photoCredit(p.photoBy))}</figcaption></figure>` : ""}<div class="detail-badges">${Kit.badge(esc(cat), catCls)}<span>${esc(areaOf(p) || p.v[0])}</span></div><h2 class="detailtitle">${esc(p.v[1])}${zhLine(p.zh)}</h2>${p.v[9]?.includes("已閉店") ? '<p class="closed">已結業 · 保留原有記錄</p>' : ""}<div class="detail-actions">${Kit.btn("加入行程", { variant: "primary", icon: "plus", attrs: { "data-place-plan": p.id } })}<button class="save btn btn-outline btn-icon${on ? " saved" : ""}" data-save="${p.id}" aria-label="${on ? "取消收藏" : "收藏"}" aria-pressed="${on}">${icon("star")}</button>${Kit.btn("編輯", { icon: "edit", iconOnly: true, attrs: { "data-place-edit": p.id } })}${Kit.menu([
         { label: "複製地址", icon: "copy", attrs: { "data-copy": p.v[3] || p.v[1] } },
         { label: "刪除地點", icon: "trash", danger: true, attrs: { "data-place-delete": p.id } },
       ])}</div><div class="list info-list">${[
@@ -534,7 +536,7 @@ window.startTrip = (meta = {}) => {
     if (current === "explore" && $("#results")) renderResults();
     else if (current === "notebook" && $("#notebookResults")) notebookResults();
     else if (current === "nearby") nearbyResults();
-    else if (current === "home") render();
+    else if (current === "home") refreshHome();
     else if (current === "plan") refreshPlan();
   }
   const placeFields = [
@@ -598,7 +600,7 @@ window.startTrip = (meta = {}) => {
   const placePhotoHtml = (photo, by) =>
     `${
       photo
-        ? `<figure class="place-photo"><img src="data:image/jpeg;base64,${photo}" alt=""><figcaption>${esc(photoCredit(by))}</figcaption>${Kit.btn("移除相片", { icon: "x", iconOnly: true, size: "sm", cls: "place-photo-del", attrs: { "data-place-photo-del": true } })}</figure>`
+        ? `<figure class="place-photo"><img src="${Kit.photo(photo)}" alt=""><figcaption>${esc(photoCredit(by))}</figcaption>${Kit.btn("移除相片", { icon: "x", iconOnly: true, size: "sm", cls: "place-photo-del", attrs: { "data-place-photo-del": true } })}</figure>`
         : ""
     }<div class="place-photo-actions">${Kit.btn(photo ? "換 Google 相片" : "選 Google 相片", { size: "sm", variant: "secondary", icon: "image", attrs: { "data-place-photo-pick": true } })}${Kit.fileBtn("上載相片", { size: "sm", variant: "secondary", icon: "camera", input: { "data-place-photo-file": true } })}</div><div id="placePhotoPick"></div>`;
   async function pickPlacePhoto() {
@@ -612,7 +614,7 @@ window.startTrip = (meta = {}) => {
       pickedPhotos = list;
       if (!$("#placePhotoPick")) return;
       $("#placePhotoPick").innerHTML = list.length
-        ? `<p class="note">揀一張做地點相片：</p><div class="photo-pick">${list.map((p, k) => `<button type="button" data-place-photo-use="${k}" aria-label="用第 ${k + 1} 張相片"><img src="data:image/jpeg;base64,${p.photo}" alt=""></button>`).join("")}</div>`
+        ? `<p class="note">揀一張做地點相片：</p><div class="photo-pick">${list.map((p, k) => `<button type="button" data-place-photo-use="${k}" aria-label="用第 ${k + 1} 張相片"><img src="${Kit.photo(p.photo)}" alt=""></button>`).join("")}</div>`
         : '<p class="note">Google 地圖沒有這個地點的其他相片，可以上載自己的相片。</p>';
     } catch (e) {
       console.error(e);
@@ -767,9 +769,7 @@ window.startTrip = (meta = {}) => {
       lat: Number.isFinite(lat) ? lat : (points[0]?.lat ?? null),
       lng: Number.isFinite(lng) ? lng : (points[0]?.lng ?? null),
       points: points.length > 1 ? points : [],
-      mapsUrl: String(v.get("mapsUrl") || "")
-        .trim()
-        .slice(0, 500),
+      mapsUrl: webUrl(v.get("mapsUrl")),
       photo: String(v.get("photo") || "") || null,
       photoBy: String(v.get("photoBy") || "").slice(0, 60),
     });
@@ -799,7 +799,7 @@ window.startTrip = (meta = {}) => {
         const at = slotEnd(list, Number(f.dataset.slot));
         stop.time = list[at].time;
         savePlan(day, [...list.slice(0, at + 1), stop, ...list.slice(at + 1)]);
-      } else savePlan(day, insertByTime(list, stop));
+      } else savePlan(day, legsChanged(list, insertByTime(list, stop)));
     }
     $("#detail").close();
   }
@@ -887,7 +887,7 @@ window.startTrip = (meta = {}) => {
     return `<div class="discover-list">${r.places
       .map((p, k) => {
         const open = d ? hoursOn(p.hours, d.weekday) : "";
-        return `<article class="card discover-card">${p.photo ? `<img src="data:image/jpeg;base64,${p.photo}" alt="" loading="lazy">` : `<span class="discover-ph">${icon("pin")}</span>`}<div><h3>${esc(p.name)}</h3><p class="discover-meta">${[p.type, stars(p)].filter(Boolean).map(esc).join(" · ")}</p>${p.reason ? `<p class="discover-reason">${esc(p.reason)}</p>` : ""}${open ? `<p class="discover-meta">${icon("clock")} ${esc(d.weekday)}：${esc(open)}</p>` : ""}<p class="discover-meta">${esc(p.address.replace(/^〒\d{3}-\d{4}\s*/, "").replace(/^日本、?/, ""))}</p><div class="links">${have.has(p.name) ? Kit.badge("✓ 已加入探索") : Kit.btn(d ? `加入 D${discover.day}` : "加入探索", { size: "sm", variant: "secondary", icon: "plus", attrs: { "data-discover-add": k } })}${Kit.btn(`${esc(p.name)} 地圖`, { href: p.mapsUrl, external: true, size: "sm", icon: "map", iconOnly: true })}</div>${p.photo ? `<small class="discover-credit">相片：${esc(p.photoBy || "Google 地圖")}</small>` : ""}</div></article>`;
+        return `<article class="card discover-card">${p.photo ? `<img src="${Kit.photo(p.photo)}" alt="" loading="lazy">` : `<span class="discover-ph">${icon("pin")}</span>`}<div><h3>${esc(p.name)}</h3><p class="discover-meta">${[p.type, stars(p)].filter(Boolean).map(esc).join(" · ")}</p>${p.reason ? `<p class="discover-reason">${esc(p.reason)}</p>` : ""}${open ? `<p class="discover-meta">${icon("clock")} ${esc(d.weekday)}：${esc(open)}</p>` : ""}<p class="discover-meta">${esc(p.address.replace(/^〒\d{3}-\d{4}\s*/, "").replace(/^日本、?/, ""))}</p><div class="links">${have.has(p.name) ? Kit.badge("✓ 已加入探索") : Kit.btn(d ? `加入 D${discover.day}` : "加入探索", { size: "sm", variant: "secondary", icon: "plus", attrs: { "data-discover-add": k } })}${Kit.btn(`${esc(p.name)} 地圖`, { href: p.mapsUrl, external: true, size: "sm", icon: "map", iconOnly: true })}</div>${p.photo ? `<small class="discover-credit">相片：${esc(p.photoBy || "Google 地圖")}</small>` : ""}</div></article>`;
       })
       .join("")}</div>${r.dropped ? `<p class="note">另有 ${r.dropped} 個在 Google 地圖找不到或已在清單，已略去。</p>` : ""}${Kit.btn("再推薦更多", { variant: "secondary", icon: "sparkles", cls: "btn-block", attrs: { "data-discover-more": true } })}`;
   }
@@ -1165,14 +1165,33 @@ window.startTrip = (meta = {}) => {
     });
     return i < 0 ? [...list, stop] : [...list.slice(0, i), stop, ...list.slice(i)];
   }
-  function savePlan(day, stops) {
-    const v = viewedVariant(day);
-    if (v) saveVariants(day, variantsOf(day).map((x) => (x === v ? { ...x, stops: stops.map(stopFields) } : x)));
+  // Which 方案 a change belongs to is decided when the change starts (viewId), not when it is saved: 復原 and AI answers
+  // come later, when another 方案 or page may be on screen.
+  const viewId = (day) => viewedVariant(day)?.id || "main";
+  const savedStops = (day, id) => (id === "main" ? planEdits[day]?.stops || [] : variantsOf(day).find((v) => v.id === id)?.stops);
+  const stopsIn = (day, id) => (savedStops(day, id) || []).map(resolveStop);
+  // What a 方案 (or one stop) holds, to see whether it changed meanwhile. A linked stop's name follows its place: no change.
+  const stopMark = (s) => JSON.stringify(s.placeId || s.hotelId ? [s.placeId || s.hotelId, s.time || "", s.transport || "", s.note || "", !!s.manual, s.warn || ""] : stopFields(s));
+  const planMark = (day, id) => savedStops(day, id)?.map(stopMark).join("\n") ?? null;
+  function savePlan(day, stops, id = viewId(day)) {
+    if (id !== "main") saveVariants(day, variantsOf(day).map((x) => (x.id === id ? { ...x, stops: stops.map(stopFields) } : x)));
     else {
       planEdits = { ...planEdits, [day]: { ...planEdits[day], stops } };
       window.Together.savePlanDay(day, stops.map(stopFields));
     }
     if (current === "plan") refreshPlan();
+  }
+  // The whole day: its title and every 方案
+  const dayMark = (day) => JSON.stringify([planEdits[day]?.label || "", mainName(day), planMark(day, "main"), variantsOf(day).map((v) => [v.id, v.name, planMark(day, v.id)])]);
+  // 復原 for changes already saved: [{day, id, before}] go back, unless one of them changed again since.
+  function offerUndo(text, changes, after) {
+    const marks = changes.map((c) => planMark(c.day, c.id));
+    Kit.snack(text, { action: "復原" }).then((undo) => {
+      if (!undo) return;
+      if (changes.some((c, k) => marks[k] == null || planMark(c.day, c.id) !== marks[k])) return toast("行程之後再改動過，未能復原。");
+      for (const c of changes) savePlan(c.day, c.before, c.id);
+      after?.();
+    });
   }
   // 方案: the day's main stops stay as they are; only the variants (and the main one's name) change
   function saveVariants(day, variants, extra = {}) {
@@ -1187,7 +1206,7 @@ window.startTrip = (meta = {}) => {
     if (name == null || !name.trim()) return;
     // a copy of the 方案 on screen, to change without touching it
     const v = { id: Date.now().toString(36), name: name.trim().slice(0, 30), stops: stopsFor(day).map(stopFields) };
-    saveVariants(day, [...vs, v]);
+    saveVariants(day, [...variantsOf(day), v]);
     planView = { ...planView, [day]: v.id };
     refreshPlan();
     toast(`已建立「${v.name}」，現在修改的是這個方案`);
@@ -1197,7 +1216,7 @@ window.startTrip = (meta = {}) => {
       name = await UI.prompt("方案名稱", v ? v.name : mainName(day));
     if (name == null || !name.trim()) return;
     const n = name.trim().slice(0, 30);
-    if (v) saveVariants(day, variantsOf(day).map((x) => (x === v ? { ...x, name: n } : x)));
+    if (v) saveVariants(day, variantsOf(day).map((x) => (x.id === v.id ? { ...x, name: n } : x)));
     else saveVariants(day, variantsOf(day), { mainName: n });
     refreshPlan();
   }
@@ -1206,7 +1225,7 @@ window.startTrip = (meta = {}) => {
     const v = viewedVariant(day);
     if (!v) return;
     const old = { id: v.id, name: mainName(day), stops: (planEdits[day]?.stops || []).map(stopFields) },
-      variants = variantsOf(day).map((x) => (x === v ? old : x));
+      variants = variantsOf(day).map((x) => (x.id === v.id ? old : x));
     planEdits = { ...planEdits, [day]: { ...planEdits[day], stops: v.stops, variants, mainName: v.name } };
     window.Together.savePlanDay(day, v.stops, { variants, mainName: v.name });
     planView = { ...planView, [day]: null };
@@ -1216,7 +1235,7 @@ window.startTrip = (meta = {}) => {
   async function deleteVariant(day) {
     const v = viewedVariant(day);
     if (!v || !(await UI.confirm(`刪除「${v.name}」？`, { text: "主要方案及其他方案不受影響。", danger: true, ok: "刪除" }))) return;
-    saveVariants(day, variantsOf(day).filter((x) => x !== v));
+    saveVariants(day, variantsOf(day).filter((x) => x.id !== v.id));
     planView = { ...planView, [day]: null };
     refreshPlan();
   }
@@ -1240,7 +1259,7 @@ window.startTrip = (meta = {}) => {
     if (current === "plan") refreshPlan();
     else if (current === "notebook" && $("#notebookResults")) notebookResults();
     else if (current === "jrpass") $("#app").innerHTML = renderJrPass();
-    else if (current === "home" && !$("#detail").open) render();
+    else if (current === "home") refreshHome();
   }
   function refreshPlan() {
     const j = $(".journey-day");
@@ -1252,7 +1271,11 @@ window.startTrip = (meta = {}) => {
   }
   // ---- 行程: the stop form and adding an explore place to a day ----
   // Editing a stop: time and transport always; the place itself is edited in 探索 / 住宿 when the stop is linked to one.
+  let stopEdit = null; // the stop being edited: its 方案 and how it was, as the day may change while the form is open
   function stopForm(day, index) {
+    const id = viewId(day),
+      raw = savedStops(day, id)?.[index];
+    stopEdit = raw ? { id, mark: stopMark(raw) } : null;
     const s = stopsFor(day)[index] || {},
       v = (k) => esc(s[k] || ""),
       own = !s.linked;
@@ -1283,12 +1306,14 @@ window.startTrip = (meta = {}) => {
   }
   function saveStopForm(f) {
     const day = Number(f.dataset.day),
-      index = Number(f.dataset.index),
       v = new FormData(f),
       get = (k) => String(v.get(k) || "").trim(),
-      list = [...stopsFor(day)],
+      marks = (savedStops(day, stopEdit?.id) || []).map(stopMark),
+      at = Number(f.dataset.index),
+      index = marks[at] === stopEdit?.mark ? at : marks.indexOf(stopEdit?.mark),
+      list = stopsIn(day, stopEdit?.id),
       old = list[index];
-    if (!old) return;
+    if (!old) return toast("這一站剛剛被改動或刪除了，請關閉表格後再開啟。");
     // a time typed here is the traveller's own: 推算時間 keeps its length
     const stop = { ...old, time: get("time"), transport: get("transport"), note: get("note"), manual: get("time") !== (old.time || "") ? !!get("time") : !!old.manual };
     if (!old.linked) {
@@ -1297,7 +1322,7 @@ window.startTrip = (meta = {}) => {
       if (f.dataset.ref && !stop.ref) stop.ref = f.dataset.ref;
     }
     list[index] = stop;
-    savePlan(day, list);
+    savePlan(day, list, stopEdit.id);
     $("#detail").close();
     toast("已儲存");
   }
@@ -1507,7 +1532,7 @@ window.startTrip = (meta = {}) => {
       const at = Number(box.dataset.at);
       savePlan(day, legsChanged(list, [...list.slice(0, at), make(""), ...list.slice(at)]));
       box.dataset.at = at + 1;
-    } else savePlan(day, insertByTime(list, make(($("#ppTime")?.value || "").trim())));
+    } else savePlan(day, legsChanged(list, insertByTime(list, make(($("#ppTime")?.value || "").trim()))));
     toast(`已加入 D${day}：${spot || hotel ? p.name : p.v[1]}`);
     ppResults();
   }
@@ -1530,7 +1555,8 @@ window.startTrip = (meta = {}) => {
     const v = new FormData(f),
       day = Number(v.get("day")),
       stop = placeStop(p, String(v.get("time") || "").trim());
-    savePlan(day, insertByTime(stopsFor(day), stop));
+    const list = stopsFor(day);
+    savePlan(day, legsChanged(list, insertByTime(list, stop)));
     $("#detail").close();
     toast(`已加入 D${day} 行程${closedNote(resolveStop(stop), day)}`);
   }
@@ -1902,7 +1928,7 @@ window.startTrip = (meta = {}) => {
     const night = hs.find((h) => h.name === nightBefore),
       def = first.length ? "s" + first[0].i : night ? "h" + night.id : origins[0]?.key;
     const dests = (toGroup || groups[gi] || []).map((x) => x.i);
-    routeCtx = { day, i, origins };
+    routeCtx = { day, i, origins, id: viewId(day), mark: planMark(day, viewId(day)) };
     const start = origins.find((o) => o.key === def)?.time || "";
     openDialog(
       `<div class="eyebrow">交通 · D${day}</div><h2 class="detailtitle" id="routeTitle">前往 ${esc(to.title)}</h2>${dests.length > 1 ? `<div class="tg-form route-form"><label>目的地（同一時間有 ${dests.length} 個選擇）<select id="routeTo">${dests.map((k) => `<option value="${k}"${k === i ? " selected" : ""}>${esc(list[k].title)}</option>`).join("")}</select></label></div>` : ""}${
@@ -2050,10 +2076,11 @@ window.startTrip = (meta = {}) => {
   function saveTransport(text) {
     const c = routeCtx;
     if (!c) return;
-    const list = [...stopsFor(c.day)];
-    if (!list[c.i]) return;
+    const list = stopsIn(c.day, c.id);
+    if (!list[c.i] || planMark(c.day, c.id) !== c.mark) return toast("這天的行程剛剛改動了，請重新開啟交通查詢。");
     list[c.i] = { ...list[c.i], transport: String(text).trim().slice(0, 500) };
-    savePlan(c.day, list);
+    savePlan(c.day, list, c.id);
+    c.mark = planMark(c.day, c.id);
     toast("已儲存交通");
   }
   document.addEventListener("change", (e) => {
@@ -2110,15 +2137,15 @@ window.startTrip = (meta = {}) => {
   const dayEndHotel = (day) => hotelNamed(days[day - 1]?.hotel);
 
   function legsChanged(before, after) {
+    // by stop, not by place: a station can be on the day twice (after holds the same objects as before, moved)
     const prevOf = (list) => {
-      const m = new Map();
-      stopGroups(list).forEach((g, n, gs) => g.forEach(({ s }) => m.set(s, n ? stopKey(gs[n - 1][0].s) : null)));
-      return m;
-    };
-    const was = new Map();
-    stopGroups(before).forEach((g, n, gs) => g.forEach(({ s }) => was.set(stopKey(s), n ? stopKey(gs[n - 1][0].s) : null)));
-    const now = prevOf(after);
-    return after.map((s) => (was.has(stopKey(s)) && was.get(stopKey(s)) === now.get(s) ? s : { ...s, transport: "", warn: "" }));
+        const m = new Map();
+        stopGroups(list).forEach((g, n, gs) => g.forEach(({ s }) => m.set(s, n ? stopKey(gs[n - 1][0].s) : null)));
+        return m;
+      },
+      was = prevOf(before),
+      now = prevOf(after);
+    return after.map((s) => (was.has(s) && was.get(s) === now.get(s) ? s : { ...s, transport: "", warn: "" }));
   }
 
   // Minutes planned at a stop: a time range the traveller typed (修改), else a usual visit length for its kind of place.
@@ -2175,11 +2202,11 @@ window.startTrip = (meta = {}) => {
   const hasTimes = (list) => list.some((s) => startMinute(s.time) != null);
   // advice: the AI's word on the change, shown under the day's tools until the day changes again
   let planAdvice = null;
-  function changeDay(day, after, text, advice = "") {
-    const before = stopsFor(day);
+  function changeDay(day, after, text, advice = "", id = viewId(day)) {
+    const before = stopsIn(day, id);
     planAdvice = advice ? { day, text: advice } : null;
-    savePlan(day, after);
-    Kit.snack(text, { action: "復原" }).then((undo) => undo && savePlan(day, before));
+    savePlan(day, after, id);
+    offerUndo(text, [{ day, id, before }]);
   }
 
   // Drag a time slot by its handle to a new place in the day.
@@ -2277,8 +2304,10 @@ window.startTrip = (meta = {}) => {
       if (!(await UI.confirm("全部交通已經填好", { text: "要重新查詢全日的交通嗎？", ok: "重新查詢" }))) return;
       return fillRoutes(day, true);
     }
-    const found = {},
-      done = Kit.busy($("#planToolsInfo"), { text: `正在查詢 ${legs.length} 段交通（步行用 Google 地圖，火車用 NAVITIME 路線）…`, seconds: 10 + legs.length * 4 });
+    const id = viewId(day),
+      mark = planMark(day, id),
+      found = {},
+      done = Kit.busy($("#planToolsInfo"), { text: `正在查詢 ${legs.length} 段交通（步行用 Google 地圖，火車用 Yahoo!乗換案内或 NAVITIME）…`, seconds: 10 + legs.length * 4 });
     let ai = false;
     try {
       const d = days[day - 1],
@@ -2292,17 +2321,18 @@ window.startTrip = (meta = {}) => {
         });
       for (const l of r.legs) {
         found[l.k] = legText(l);
-        ai ||= !["google", "navitime"].includes(l.source);
+        ai ||= !["google", "yahoo", "navitime"].includes(l.source);
       }
     } catch (e) {
       toast(fnError(e, "未能查詢交通，請稍後再試。"));
     } finally {
       done();
     }
-    const list = stopsFor(day),
-      n = Object.keys(found).length;
+    const n = Object.keys(found).length;
     if (!n) return;
-    changeDay(day, list.map((s, i) => (found[i] ? { ...s, transport: found[i].slice(0, 500) } : s)), `已填入 ${n} 段交通${ai ? "（AI 估算的部分出發前請再確認）" : ""}`);
+    if (planMark(day, id) !== mark) return toast("查詢期間這天的行程改動了，請再按一次「查全日交通」。");
+    const list = stopsIn(day, id);
+    changeDay(day, list.map((s, i) => (found[i] ? { ...s, transport: found[i].slice(0, 500) } : s)), `已填入 ${n} 段交通${ai ? "（AI 估算的部分出發前請再確認）" : ""}`, "", id);
   }
 
   // The time slots of a day for planDay: place, kind, hours, current time, transport to it and note; fixed(s, n) marks
@@ -2328,7 +2358,9 @@ window.startTrip = (meta = {}) => {
   // 推算時間: the AI times the day in its order with the transport already chosen (train and bus times in it are kept);
   // times the traveller typed stay. Applied at once, with 復原.
   async function aiTimes(day) {
-    const list = stopsFor(day),
+    const id = viewId(day),
+      mark = planMark(day, id),
+      list = stopsFor(day),
       gs = stopGroups(list),
       d = days[day - 1],
       first = startMinute(list[0]?.time);
@@ -2356,14 +2388,14 @@ window.startTrip = (meta = {}) => {
       done();
     }
     if (!Object.keys(r.times).length) return toast("AI 未有回覆時間，請再試一次。");
-    if (JSON.stringify(stopsFor(day)) !== JSON.stringify(list)) return toast("這天的行程剛剛改動了，請再按一次「推算時間」。");
+    if (planMark(day, id) !== mark) return toast("這天的行程剛剛改動了，請再按一次「推算時間」。");
     const after = [...list];
     gs.forEach((g, n) => {
       const k = String(n);
       for (const { s, i } of g) after[i] = { ...s, time: r.times[k] || s.time, manual: !!s.manual, warn: r.warnings[k] || "" };
     });
     const warned = Object.keys(r.warnings).length;
-    changeDay(day, after, `已由 AI 推算時間${warned ? `，有 ${warned} 個提示` : ""}`, `${r.advice ? r.advice + " " : ""}時間由 AI 估算，出發前請再確認。`);
+    changeDay(day, after, `已由 AI 推算時間${warned ? `，有 ${warned} 個提示` : ""}`, `${r.advice ? r.advice + " " : ""}時間由 AI 估算，出發前請再確認。`, id);
   }
 
   // ✨ AI 安排: order, times and transport for the whole day in one go, shown first and applied only when accepted.
@@ -2379,6 +2411,8 @@ window.startTrip = (meta = {}) => {
   }
   async function aiArrange(day, keep, startTime = "") {
     const out = $("#aiPlanOut"),
+      id = viewId(day),
+      mark = planMark(day, id),
       list = stopsFor(day),
       gs = stopGroups(list),
       d = days[day - 1];
@@ -2399,7 +2433,7 @@ window.startTrip = (meta = {}) => {
         end: end ? { k: "end", ...placeForAi({ title: end.name, address: end.address, lat: end.lat, lng: end.lng }) } : null,
         stops: aiStops(gs, (s, n) => (keep && startMinute(s.time) != null) || (n === 0 && !!s.hotelId)),
       });
-      aiPlan = { day, gs, r, before: list };
+      aiPlan = { day, id, mark, gs, r };
       const legOf = (k) => r.legs.find((l) => l.k === k);
       out.innerHTML = `${r.advice ? `<div class="route-ai-head"><b>${icon("sparkles")} AI 建議</b><p>${esc(r.advice)}</p></div>` : ""}<ol class="ai-plan">${r.order
         .map((k, j) => {
@@ -2417,6 +2451,7 @@ window.startTrip = (meta = {}) => {
   function applyAiPlan() {
     const a = aiPlan;
     if (!a) return;
+    if (planMark(a.day, a.id) !== a.mark) return toast("這天的行程剛剛改動了，請按「重新安排」。");
     const { r, gs } = a;
     const after = r.order.flatMap((k, j) => {
       const leg = j ? r.legs.find((l) => l.k === k) : null;
@@ -2424,7 +2459,7 @@ window.startTrip = (meta = {}) => {
     });
     $("#detail").close();
     aiPlan = null;
-    changeDay(a.day, after, "已套用 AI 安排");
+    changeDay(a.day, after, "已套用 AI 安排", "", a.id);
   }
 
   // Another day: 與另一日對調 swaps two whole days (stops and titles); 移去其他日子 moves one stop, keeping its time.
@@ -2455,8 +2490,10 @@ window.startTrip = (meta = {}) => {
     planView = { ...planView, [a]: planView[b] || null, [b]: planView[a] || null };
     refreshDays();
     refreshPlan();
+    const marks = [dayMark(a), dayMark(b)];
     Kit.snack(`已對調 D${a} 與 D${b}`, { action: "復原" }).then((undo) => {
       if (!undo) return;
+      if (dayMark(a) !== marks[0] || dayMark(b) !== marks[1]) return toast("行程之後再改動過，未能復原。");
       put(a, la, A);
       put(b, lb, B);
       refreshDays();
@@ -2474,33 +2511,34 @@ window.startTrip = (meta = {}) => {
     const nv = { id: Date.now().toString(36), name: `${v ? v.name : mainName(from)}（由 D${from}）`.slice(0, 30), stops },
       before = { from: variantsOf(from), to: targets };
     saveVariants(to, [...targets, nv]);
-    if (v) saveVariants(from, before.from.filter((x) => x !== v));
+    if (v) saveVariants(from, before.from.filter((x) => x.id !== v.id));
     planView = { ...planView, [from]: null, [to]: nv.id };
     location.hash = `#plan?day=${to}`;
     Kit.snack(`已把「${v ? v.name : mainName(from)}」移去 D${to}${v ? "" : "（D" + from + " 保留原本行程）"}`, { action: "復原" }).then((undo) => {
       if (!undo) return;
-      saveVariants(to, before.to);
-      if (v) saveVariants(from, before.from);
+      // only this 方案 goes back; others added or changed meanwhile stay
+      saveVariants(to, variantsOf(to).filter((x) => x.id !== nv.id));
+      if (v) saveVariants(from, [...variantsOf(from).filter((x) => x.id !== v.id), v]);
       planView = { ...planView, [from]: v ? v.id : null, [to]: null };
       location.hash = `#plan?day=${from}`;
       if (current === "plan") refreshPlan();
     });
   }
-  function moveStopToDay(from, i, to) {
+  function moveStopToDay(from, id, mark, to) {
     // into the other day's main 方案, whichever of its 方案 was last on screen
     planView = { ...planView, [to]: null };
-    const A = stopsFor(from),
-      B = stopsFor(to),
+    const A = stopsIn(from, id),
+      B = stopsIn(to, "main"),
+      i = A.findIndex((x) => stopMark(x) === mark),
       s = A[i];
-    if (!s) return;
+    if (!s) return toast("這一站剛剛改動了，請再試一次。");
     const moved = { ...s, transport: "", warn: "" };
-    savePlan(from, legsChanged(A, A.filter((_, j) => j !== i)));
-    savePlan(to, legsChanged(B, insertByTime(B, moved)));
-    Kit.snack(`已把「${s.title}」移去 D${to}${closedNote(moved, to)}`, { action: "復原" }).then((undo) => {
-      if (!undo) return;
-      savePlan(from, A);
-      savePlan(to, B);
-    });
+    savePlan(from, legsChanged(A, A.filter((_, j) => j !== i)), id);
+    savePlan(to, legsChanged(B, insertByTime(B, moved)), "main");
+    offerUndo(`已把「${s.title}」移去 D${to}${closedNote(moved, to)}`, [
+      { day: from, id, before: A },
+      { day: to, id: "main", before: B },
+    ]);
   }
   function planTools(stops) {
     return `<div class="plan-tools" role="toolbar" aria-label="安排這天">${[
@@ -2522,8 +2560,9 @@ window.startTrip = (meta = {}) => {
       pickDay("與另一日對調", "兩日的站點、時間、交通、備註及標題會整份對調，可以復原。", (to) => swapDays(day, to));
     if (el.dataset.stopToDay) {
       const i = Number(el.dataset.stopToDay),
-        s = stopsFor(day)[i];
-      if (s) pickDay(`把「${esc(s.title)}」移去…`, "保留原本時間，放在該日相應位置；交通需要重新查詢。", (to) => moveStopToDay(day, i, to));
+        s = stopsFor(day)[i],
+        id = viewId(day);
+      if (s) pickDay(`把「${esc(s.title)}」移去…`, "保留原本時間，放在該日相應位置；交通需要重新查詢。", (to) => moveStopToDay(day, id, stopMark(s), to));
     }
     if (el.dataset.dayPick && dayPick) {
       const go = dayPick;
@@ -3092,7 +3131,7 @@ window.startTrip = (meta = {}) => {
       address: g("address").slice(0, 200),
       checkIn: g("checkIn"),
       checkOut: g("checkOut"),
-      mapsUrl: g("mapsUrl").slice(0, 500),
+      mapsUrl: webUrl(g("mapsUrl")),
       note: g("note").slice(0, 500),
       lat: Number.isFinite(lat) ? lat : null,
       lng: Number.isFinite(lng) ? lng : null,
@@ -3279,7 +3318,8 @@ window.startTrip = (meta = {}) => {
       target: ev.venue || ev.title,
       ...(p ? { placeId: p.id, note: [ev.title, ev.hours, ev.fee].filter(Boolean).join("｜").slice(0, 500), ...(at ? { lat: at.lat, lng: at.lng } : {}) } : {}),
     };
-    savePlan(day, insertByTime(stopsFor(day), stop));
+    const list = stopsFor(day);
+    savePlan(day, legsChanged(list, insertByTime(list, stop)));
     toast(`已加入 D${day}：${ev.title}`);
   }
   // AI 填寫: a web page (or a pasted screenshot) read by the AI (an eventFill job); only empty fields are filled, and the
@@ -3397,7 +3437,7 @@ window.startTrip = (meta = {}) => {
       cls: "ask-tr",
       top: `<span class="card-meta">${esc(askTime(t.at))}</span>${Kit.btn("刪除這個翻譯", { icon: "trash", iconOnly: true, variant: "ghost", size: "sm", attrs: { "data-ask-tr-del": k } })}`,
       title: esc(t.title || "翻譯"),
-      body: `${k === 0 && askState.photo ? `<img class="ask-photo" src="data:image/jpeg;base64,${askState.photo}" alt="">` : ""}${t.summary ? `<p>${esc(t.summary)}</p>` : ""}${items}${t.tips ? `<p class="note ask-tips">${icon("sparkles")} ${esc(t.tips)}</p>` : ""}`,
+      body: `${k === 0 && askState.photo ? `<img class="ask-photo" src="${Kit.photo(askState.photo)}" alt="">` : ""}${t.summary ? `<p>${esc(t.summary)}</p>` : ""}${items}${t.tips ? `<p class="note ask-tips">${icon("sparkles")} ${esc(t.tips)}</p>` : ""}`,
     });
   }
   function askTranslations() {
@@ -3638,6 +3678,11 @@ window.startTrip = (meta = {}) => {
     $("#app").innerHTML = current === "home" ? renderHome() + footer() : renderNotebook();
     bindNotebook();
   }
+  // 總覽 drawn again in place: unlike render(), an open form stays open and the page does not jump to the top
+  function refreshHome() {
+    refreshNotebook();
+    window.Together?.refresh();
+  }
   function navigate() {
     render();
   }
@@ -3771,28 +3816,28 @@ window.startTrip = (meta = {}) => {
     if (el.dataset.stopDelete) {
       const i = Number(el.dataset.stopDelete),
         day = selectedDay,
+        id = viewId(day),
         before = stopsFor(day);
       if (before[i]) {
-        savePlan(
-          day,
-          before.filter((_, j) => j !== i),
-        );
-        Kit.snack(`已刪除「${before[i].title}」`, { action: "復原" }).then((undo) => undo && savePlan(day, before));
+        savePlan(day, legsChanged(before, before.filter((_, j) => j !== i)), id);
+        offerUndo(`已刪除「${before[i].title}」`, [{ day, id, before }]);
       }
     }
     if (el.dataset.stopMove) {
       const [i, dir] = el.dataset.stopMove.split(":").map(Number),
-        list = [...stopsFor(selectedDay)],
+        before = stopsFor(selectedDay),
+        list = [...before],
         j = i + dir;
       if (list[j]) {
         [list[i], list[j]] = [list[j], list[i]];
-        savePlan(selectedDay, list);
+        savePlan(selectedDay, legsChanged(before, list));
       }
     }
     if (el.dataset.planReset !== undefined) {
-      const day = selectedDay;
+      const day = selectedDay,
+        id = viewId(day);
       // a 方案 other than the main one: only its stops; the main one: the whole day (all its 方案 and title)
-      if (viewedVariant(day)) UI.confirm("清空這個方案？", { text: "主要方案不受影響。", danger: true, ok: "清空" }).then((ok) => ok && savePlan(day, []));
+      if (viewedVariant(day)) UI.confirm("清空這個方案？", { text: "主要方案不受影響。", danger: true, ok: "清空" }).then((ok) => ok && savePlan(day, [], id));
       else
         UI.confirm("清空這天？", { text: `這天的站點及標題會刪除${variantsOf(day).length ? "，其他方案亦會刪除" : ""}。`, danger: true, ok: "清空" }).then(
           (ok) => ok && window.Together.resetPlanDay(day),

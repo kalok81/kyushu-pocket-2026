@@ -4,7 +4,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { lookup } from 'node:dns/promises';
 import sharp from 'sharp';
 import { getFirestore } from 'firebase-admin/firestore';
-import { DEEPSEEK_API_KEY, PLACES_API_KEY, askDeepSeek, deepseekTool, requireMember, tripInfo, useQuota } from './base.js';
+import { DEEPSEEK_API_KEY, PLACES_API_KEY, askDeepSeek, decodePath, deepseekTool, requireMember, tripInfo, useQuota } from './base.js';
 import { langFor, placesApi, sameShop } from './places.js';
 
 // Product names as sold locally (Japanese in Japan, Korean in Korea), so they match the shelves; Chinese goes under it.
@@ -136,9 +136,11 @@ async function safeFetch(link, maxBytes = 3e6) {
  throw new HttpsError('invalid-argument', '網址轉址太多次。');
 }
 const smallJpeg = async buf => (await sharp(buf, { failOn: 'none' }).rotate().resize(800, 800, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer()).toString('base64');
-const decodeEntities = s => s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|#39);/gi, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" })[e.toLowerCase()] ?? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
+const codePoint = n => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
+const webUrl = (u, base) => { try { return new URL(u, base).href; } catch { return ''; } };
+const decodeEntities = s => s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos|#39);/gi, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" })[e.toLowerCase()] ?? codePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)));
 // The page's product facts: Open Graph / product meta tags, JSON-LD Product, <title>, and the start of its text.
-function pageFacts(html, base) {
+export function pageFacts(html, base) {
  const meta = k => { const m = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*>`, 'i'))?.[0]; return m ? decodeEntities(m.match(/content=["']([^"']*)/i)?.[1] || '') : ''; };
  let product = null;
  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -155,7 +157,7 @@ function pageFacts(html, base) {
  // The product's own picture first: JSON-LD, then an <img> named after the page (…/details/cleandental_premium-cool/ →
  // cleandental_premium-cool_9B180_main.jpg), then the share image unless it is the site's own for every page
  // (…/common/ogp.jpg, a logo), which comes last.
- const slug = decodeURIComponent(base.pathname.split('/').filter(Boolean).pop() || '').replace(/\.\w+$/, '').toLowerCase();
+ const slug = decodePath(base.pathname.split('/').filter(Boolean).pop() || '').replace(/\.\w+$/, '').toLowerCase();
  const named = slug.length >= 4 && !/^(index|detail|details|item|product|products|goods)$/.test(slug) ? imgs.find(u => u.toLowerCase().includes(slug)) : '';
  const share = meta('og:image') || meta('twitter:image'), siteWide = /ogp|og[-_]?image|common|default|logo|share|site[-_]?image|noimage/i.test(share);
  const picture = (typeof image === 'string' ? image : image?.url) || named || (siteWide ? '' : share) || firstImg || share;
@@ -167,7 +169,7 @@ function pageFacts(html, base) {
   brand: String(product?.brand?.name || product?.brand || '').slice(0, 80),
   price: String(offer.price || meta('product:price:amount') || '').slice(0, 30),
   currency: String(offer.priceCurrency || meta('product:price:currency') || '').slice(0, 10),
-  picture: picture ? new URL(decodeEntities(picture), base).href : '',
+  picture: picture ? webUrl(decodeEntities(String(picture)), base) : '',
   text: decodeEntities(text).trim().slice(0, 3000),
  };
 }

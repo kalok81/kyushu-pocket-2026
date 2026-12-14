@@ -1,6 +1,10 @@
   // ---- 行程: the stop form and adding an explore place to a day ----
   // Editing a stop: time and transport always; the place itself is edited in 探索 / 住宿 when the stop is linked to one.
+  let stopEdit = null; // the stop being edited: its 方案 and how it was, as the day may change while the form is open
   function stopForm(day, index) {
+    const id = viewId(day),
+      raw = savedStops(day, id)?.[index];
+    stopEdit = raw ? { id, mark: stopMark(raw) } : null;
     const s = stopsFor(day)[index] || {},
       v = (k) => esc(s[k] || ""),
       own = !s.linked;
@@ -31,12 +35,14 @@
   }
   function saveStopForm(f) {
     const day = Number(f.dataset.day),
-      index = Number(f.dataset.index),
       v = new FormData(f),
       get = (k) => String(v.get(k) || "").trim(),
-      list = [...stopsFor(day)],
+      marks = (savedStops(day, stopEdit?.id) || []).map(stopMark),
+      at = Number(f.dataset.index),
+      index = marks[at] === stopEdit?.mark ? at : marks.indexOf(stopEdit?.mark),
+      list = stopsIn(day, stopEdit?.id),
       old = list[index];
-    if (!old) return;
+    if (!old) return toast("這一站剛剛被改動或刪除了，請關閉表格後再開啟。");
     // a time typed here is the traveller's own: 推算時間 keeps its length
     const stop = { ...old, time: get("time"), transport: get("transport"), note: get("note"), manual: get("time") !== (old.time || "") ? !!get("time") : !!old.manual };
     if (!old.linked) {
@@ -45,7 +51,7 @@
       if (f.dataset.ref && !stop.ref) stop.ref = f.dataset.ref;
     }
     list[index] = stop;
-    savePlan(day, list);
+    savePlan(day, list, stopEdit.id);
     $("#detail").close();
     toast("已儲存");
   }

@@ -47,6 +47,11 @@
     $("#app").innerHTML = current === "home" ? renderHome() + footer() : renderNotebook();
     bindNotebook();
   }
+  // 總覽 drawn again in place: unlike render(), an open form stays open and the page does not jump to the top
+  function refreshHome() {
+    refreshNotebook();
+    window.Together?.refresh();
+  }
   function navigate() {
     render();
   }
@@ -180,28 +185,28 @@
     if (el.dataset.stopDelete) {
       const i = Number(el.dataset.stopDelete),
         day = selectedDay,
+        id = viewId(day),
         before = stopsFor(day);
       if (before[i]) {
-        savePlan(
-          day,
-          before.filter((_, j) => j !== i),
-        );
-        Kit.snack(`已刪除「${before[i].title}」`, { action: "復原" }).then((undo) => undo && savePlan(day, before));
+        savePlan(day, legsChanged(before, before.filter((_, j) => j !== i)), id);
+        offerUndo(`已刪除「${before[i].title}」`, [{ day, id, before }]);
       }
     }
     if (el.dataset.stopMove) {
       const [i, dir] = el.dataset.stopMove.split(":").map(Number),
-        list = [...stopsFor(selectedDay)],
+        before = stopsFor(selectedDay),
+        list = [...before],
         j = i + dir;
       if (list[j]) {
         [list[i], list[j]] = [list[j], list[i]];
-        savePlan(selectedDay, list);
+        savePlan(selectedDay, legsChanged(before, list));
       }
     }
     if (el.dataset.planReset !== undefined) {
-      const day = selectedDay;
+      const day = selectedDay,
+        id = viewId(day);
       // a 方案 other than the main one: only its stops; the main one: the whole day (all its 方案 and title)
-      if (viewedVariant(day)) UI.confirm("清空這個方案？", { text: "主要方案不受影響。", danger: true, ok: "清空" }).then((ok) => ok && savePlan(day, []));
+      if (viewedVariant(day)) UI.confirm("清空這個方案？", { text: "主要方案不受影響。", danger: true, ok: "清空" }).then((ok) => ok && savePlan(day, [], id));
       else
         UI.confirm("清空這天？", { text: `這天的站點及標題會刪除${variantsOf(day).length ? "，其他方案亦會刪除" : ""}。`, danger: true, ok: "清空" }).then(
           (ok) => ok && window.Together.resetPlanDay(day),

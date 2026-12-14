@@ -31,7 +31,8 @@ const WALK_MAX = 1500;
 const walkLeg = (k, w) => ({ k, minutes: w.minutes, meters: w.meters, fare: null, confidence: 'high', source: 'google', steps: [{ mode: 'WALK', vehicle: '', line: '', from: '', to: '', minutes: w.minutes }] });
 const LEG_SHAPE = '{"k": string, "minutes": number, "fare": number or null, "confidence": "high" | "medium" | "low", "steps": [{"mode": "WALK" | "TRANSIT" | "TAXI" | "DRIVE", "vehicle": "SUBWAY" | "HEAVY_RAIL" | "HIGH_SPEED_TRAIN" | "BUS" | "TRAM" | "MONORAIL" | "FERRY" | "", "line": string, "from": string, "to": string, "minutes": number}]}';
 const LEG_RULES = cur => `- A leg is the way from the stop before to stop k. Use real line, station and stop names as written on local signs (Japanese in Japan, Korean in Korea); do not invent lines or stations. Walk when the places are under about 1 km apart. minutes: door to door including walking and waiting. fare: per adult in ${cur} (IC card fare), null if unknown or walking. confidence: high only if you know these exact lines run there.`;
-export const planDay = onCall({ region: 'asia-northeast1', enforceAppCheck: true, secrets: [DEEPSEEK_API_KEY, PLACES_API_KEY, RAPIDAPI_KEY], memory: '256MiB', timeoutSeconds: 120, maxInstances: 3 }, async req => {
+export const planDay = onCall({ region: 'asia-northeast1', enforceAppCheck: true, secrets: [DEEPSEEK_API_KEY, PLACES_API_KEY, RAPIDAPI_KEY], memory: '256MiB', timeoutSeconds: 200, maxInstances: 3 }, async req => {
+ const began = Date.now();
  await requireMember(req);
  const d = req.data || {}, mode = d.mode;
  if (!['routes', 'arrange', 'times', 'suggest'].includes(mode)) throw new HttpsError('invalid-argument', 'mode');
@@ -54,16 +55,22 @@ export const planDay = onCall({ region: 'asia-northeast1', enforceAppCheck: true
   const got = await Promise.all(near.map(([k, a, b]) => googleWalk(a, b).then(w => [k, w])));
   return Object.fromEntries(got.filter(([, w]) => w).map(([k, w]) => [k, walkLeg(k, w)]));
  };
- // Train and bus legs in Japan: NAVITIME's first route at the leg's time (at most 10 per request)
+ // Train and bus legs in Japan: the first route of Yahoo, else NAVITIME, at the leg's time (at most 10 per
+ // request, three at a time; none started after 150 seconds, so an arrangement the AI has made is never lost to the time limit)
  const naviLegs = async list => {
   if (trip?.country && trip.country !== 'JP' && d.country !== 'JP') return {};
   const got = {};
-  for (const [k, a, b, time] of list.filter(([, a, b, time]) => a?.lat != null && b?.lat != null && time).slice(0, 10)) {
+  const todo = list.filter(([, a, b, time]) => a?.lat != null && b?.lat != null && time).slice(0, 10);
+  const worker = async () => {
+   while (todo.length && Date.now() - began < 150_000) await one(...todo.shift());
+  };
+  const one = async (k, a, b, time) => {
    const when = `${date}T${time.padStart(5, '0')}`, y = await yahooRoutes(req.auth.uid, a, b, when, 1).catch(() => null);
-   if (y?.[0]) { got[k] = { k, ...y[0], confidence: 'high', source: 'yahoo' }; continue; }
+   if (y?.[0]) { got[k] = { k, ...y[0], confidence: 'high', source: 'yahoo' }; return; }
    const o = await naviRoutes(req.auth.uid, a, b, when, 1).catch(() => null);
    if (o?.[0]) got[k] = { k, ...o[0], confidence: 'high', source: 'navitime' };
-  }
+  };
+  await Promise.all([worker(), worker(), worker()]);
   return got;
  };
  const trip = typeof d.trip === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(d.trip) ? (await getFirestore().doc(`trips/${d.trip}`).get()).data() : null;

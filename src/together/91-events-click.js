@@ -159,8 +159,7 @@
     if (d.tg === "shopFindAll") shopAiFill();
     if (d.tg === "newEntry") {
       // after an edit, a new note starts empty
-      if (state.noteEdit) notePhotoDraft = [];
-      state.noteEdit = null;
+      endNoteEdit();
       openForm();
     }
     if (d.noteEdit) editNote(d.noteEdit);

@@ -100,7 +100,8 @@
       target: ev.venue || ev.title,
       ...(p ? { placeId: p.id, note: [ev.title, ev.hours, ev.fee].filter(Boolean).join("｜").slice(0, 500), ...(at ? { lat: at.lat, lng: at.lng } : {}) } : {}),
     };
-    savePlan(day, insertByTime(stopsFor(day), stop));
+    const list = stopsFor(day);
+    savePlan(day, legsChanged(list, insertByTime(list, stop)));
     toast(`已加入 D${day}：${ev.title}`);
   }
   // AI 填寫: a web page (or a pasted screenshot) read by the AI (an eventFill job); only empty fields are filled, and the

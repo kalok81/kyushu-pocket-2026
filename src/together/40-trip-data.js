@@ -11,7 +11,7 @@
   }
   async function planDay(data) {
     if (!navigator.onLine) throw new Error("offline");
-    return (await (await callable("planDay", 120000))({ ...data, trip: tripId })).data;
+    return (await (await callable("planDay", 210000))({ ...data, trip: tripId })).data;
   }
   async function suggestRoutes(data) {
     if (!navigator.onLine) throw new Error("offline");
@@ -76,22 +76,9 @@
     fb.fs.deleteDoc(tdoc("places", place.overlayId)).catch(() => toast("未能刪除，請再試。"));
   }
   // Day plans: planDays/{day} holds the stop list and title of that day, and its other 方案 (variants, mainName);
-  // deleting it clears the day. extra: the 方案 fields when they change.
-  const planMap = () => Object.fromEntries(state.planDays.map((d) => [Number(d.id), d]));
-  function savePlanDay(day, stops, extra = {}) {
-    fb.fs
-      .setDoc(tdoc("planDays", String(day)), { stops, ...extra, by: state.user.uid, byName: me().name, at: Date.now() }, { merge: true })
-      .catch(() => toast("未能儲存行程，請再試。"));
-  }
-  function setDayLabel(day, label, stops, extra = {}) {
-    fb.fs
-      .setDoc(
-        tdoc("planDays", String(day)),
-        { stops, label, ...extra, by: state.user.uid, byName: me().name, at: Date.now() },
-        { merge: true },
-      )
-      .catch(() => toast("未能儲存，請再試。"));
-  }
+  // deleting it clears the day. extra: the 方案 fields when they change. Written by 39-plan-sync.js.
+  const savePlanDay = (day, stops, extra = {}) => editPlanDay(day, { stops, ...extra });
+  const setDayLabel = (day, label, stops, extra = {}) => editPlanDay(day, { stops, label, ...extra });
   // Hotels, flights, shopping and notes for the trip page (住宿, 機票, 資料簿).
   const tripLists = () => ({ hotels: state.hotels, flights: state.flights, events: state.events, shopping: state.shopping, notes: state.notes });
   function saveItem(name, id, data) {
@@ -197,16 +184,14 @@
       d = x?.docs?.find((d) => d.path === path);
     if (!d || !(await UI.confirm(`刪除「${d.name}」？`, { text: "所有旅伴都會看不到這個文件。", danger: true, ok: "刪除" })))
       return;
-    await fb.fs.updateDoc(tdoc(kind, id), { docs: x.docs.filter((v) => v.path !== path) }).then(
+    await fb.fs.updateDoc(tdoc(kind, id), { docs: fb.fs.arrayRemove(d) }).then(
       () => dropPhotos([path]),
       () => toast("未能刪除，請再試。"),
     );
   }
   function resetPlanDay(day) {
-    fb.fs.deleteDoc(tdoc("planDays", String(day))).then(
-      () => toast("已清空這天"),
-      () => toast("未能清空，請再試。"),
-    );
+    editPlanDay(day, null);
+    toast("已清空這天");
   }
   // Favourites: members/{uid}.saved. The first time, seed with this device's stars.
   function syncFavorites() {

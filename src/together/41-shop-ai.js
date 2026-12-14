@@ -102,7 +102,7 @@
   }
   // Shopping list: item photos are stored inline (small JPEG) so they stay readable offline.
   let shopPhoto = null;
-  const photoSrc = (b64) => `data:image/jpeg;base64,${b64}`;
+  const photoSrc = Kit.photo;
   // Shopping categories (shopping/{id}.cat); the product AI picks one, and companions can change it.
   const SHOP_CATS = { drug: "💄 藥妝", food: "🍱 食品", fashion: "👕 衣服鞋袋", home: "🏠 生活用品", stationery: "✏️ 文具", toys: "🧸 玩具精品", electronics: "🔌 電器", other: "📦 其他" };
   const shopCat = (x) => (SHOP_CATS[x.cat] ? x.cat : "other");

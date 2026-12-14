@@ -33,7 +33,7 @@
     return `<article class="card tg-item">${itemTop(n, day + place, [noteEditItem(n), del("notes", n)])}<p class="tg-text">${linkify(n.text)}</p>${notePhotos(n)}${n.url ? `<div class="links">${noteLink(n)}</div>` : ""}</article>`;
   }
   function syncText() {
-    const pending = ["notes", "expenses", "shopping", "checklist"].reduce((t, k) => t + state[k].filter((x) => x.pending).length, 0);
+    const pending = unsent();
     return navigator.onLine ? (pending ? `${pending} 項同步中…` : "已同步") : "離線中 · 修改會在有網絡時同步";
   }
   // Sync line on the together pages: only shown while offline or while changes are still being sent.
@@ -54,7 +54,7 @@
   }
   // 寫筆記 from the plan: the note form with that day chosen
   function dayNote(day) {
-    state.noteEdit = null;
+    endNoteEdit();
     state.noteKind = "note";
     const tab = state.tab;
     state.tab = "notes";
@@ -63,6 +63,13 @@
     const sel = $('#detail [data-tg-form="note"] [name=day]');
     if (sel) sel.value = String(day);
   }
+  // Leaving an edit, saved or not: its photos must not end up in the next note
+  function endNoteEdit() {
+    if (state.noteEdit) notePhotoDraft = [];
+    state.noteEdit = null;
+  }
+  // (the event comes after the sheet closed; another note may be open by then)
+  addEventListener("DOMContentLoaded", () => $("#detail").addEventListener("close", () => !$("#detail").open && endNoteEdit()));
   function editNote(id) {
     const n = state.notes.find((x) => x.id === id);
     if (!n) return;

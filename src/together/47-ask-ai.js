@@ -7,10 +7,16 @@
     const job = queueJob({ file: "AI 助手", ...data });
     return new Promise((ok, fail) => {
       aiWaits.set(job.id, { ok, fail });
-      job.sent.catch(() => {
-        aiWaits.delete(job.id);
-        fail(new Error("未能送出給 AI，請確認你仍在旅伴名單。"));
-      });
+      job.sent.then(
+        () => jobTimeout(job.id, () => aiWaits.has(job.id), () => {
+          aiWaits.delete(job.id);
+          fail(new Error("AI 太久沒有回覆，請再試一次。"));
+        }),
+        () => {
+          aiWaits.delete(job.id);
+          fail(new Error("未能送出給 AI，請確認你仍在旅伴名單。"));
+        },
+      );
     });
   }
   function handleAiJobs() {

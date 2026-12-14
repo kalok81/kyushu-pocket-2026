@@ -79,7 +79,8 @@
 - **活動**：旅程期間的活動，可按日子（與活動日期重疊的旅程日）及時段（日間／夜間）篩選；「加入行程」選一天，按活動時間插入當天行程（正在看的方案以外的頁面加到主要方案）。任何旅伴可新增、修改及刪除。
 - **AI 助手**（`#ask`）：「影相翻譯」影低或揀一張菜單、告示、標籤或售票機相片（電腦可直接貼上圖片），AI 以繁體中文（香港用語）寫出這是甚麼、內容大意，菜單逐項列出原文、譯名、價錢及簡介，並附注意事項。「問 AI」可問附近食乜、落雨點改行程、日本習慣等；網頁把旅程摘要（現在時間、每天的站點、酒店及天氣、探索地點、住宿、活動，可選附上現在位置及與各地點的距離）連同最近 6 輪對話一起送出，答案提到的清單地點會變成按鈕，一按打開地點。兩者都經 `receiptJobs`（`kind: 'translate'`／`'ask'`）由 `processReceipt` 處理，計入每日 AI 次數；結果只保存在這部手機（最近 5 個翻譯及 20 段對話，不保存相片），工作讀完即刪除。
 - **資料簿**：搜尋旅程的所有資料（地點、站點、住宿、航班、購物、筆記）。
-- 曾經登入的手機離線時也可以查看，離線時的修改會在有網絡時同步；登出會刪除手機上已下載的資料。
+- 曾經登入的手機離線時也可以查看，離線時的修改會在有網絡時同步；登出會刪除手機上已下載的資料，還有未同步的修改時會先提示。
+- 兩位旅伴同時（或離線時）改同一天：只寫入自己改過的部分；如果改的是同一個方案，旅伴的版本保留，自己的另存為新方案「…（某某的改動）」（`src/together/39-plan-sync.js`；未送出的改動存在手機的 localStorage）。「復原」及 AI 結果只會寫回原本的方案；其間行程再改動過就不會覆蓋。
 
 ## Cloud Functions
 
@@ -101,7 +102,7 @@ API key 存放在 Secret Manager（`deepseek-api-key`、`places-api-key`、`rapi
 
 費用保護：網頁呼叫的 function 要求 Firebase App Check（reCAPTCHA Enterprise，網站金鑰在 `src/together/00-core.js` 的 `APP_CHECK_KEY`）；每位旅伴每日最多 200 次 AI 分析、300 次地圖查詢及 300 次名稱翻譯（`usage/{uid}_{日期}`，網頁不可讀寫）；Google Cloud 預算「口袋旅伴 每月預算」HK$80，用量達 50%、90%、100% 時電郵通知帳單帳戶管理員。
 
-權限規則及 Cloud Functions 由 GitHub Actions（`.github/workflows/backend.yml`）部署：`firestore.rules`、`storage.rules`、`functions/` 等有改動並 push 到 `main` 時，先在 Firebase 模擬器執行 `tests/rules/` 的權限測試（需要 Java），通過後用 `scripts/deploy-rules.mjs` 發佈規則，`functions/` 有改動時再部署所有 function。GitHub 以 Workload Identity Federation 登入（`github-deploy` 服務帳戶，只限這個 repo 的 `main`，毋須在 GitHub 存放金鑰）；部署工作由 repo 變數 `BACKEND_DEPLOY=on` 開啟。
+權限規則及 Cloud Functions 由 GitHub Actions（`.github/workflows/backend.yml`）部署：`firestore.rules`、`storage.rules`、`functions/` 等有改動並 push 到 `main` 時，先在 Firebase 模擬器執行 `tests/rules/` 的權限測試（需要 Java），通過後用 `scripts/deploy-rules.mjs` 發佈規則，再部署所有 function（每次都部署，以免上次失敗或被取代的部署漏掉）。GitHub 以 Workload Identity Federation 登入（`github-deploy` 服務帳戶，只限這個 repo 的 `main`，毋須在 GitHub 存放金鑰）；部署工作由 repo 變數 `BACKEND_DEPLOY=on` 開啟。
 
 在自己電腦部署（需要 Blaze 方案；`--source` 用絕對路徑）：
 
@@ -136,6 +137,7 @@ cd tests && npm ci && npx playwright install chromium && npm test
 ```
 
 - `tests/rules/`：Firestore 及 Storage 權限規則測試（`cd tests/rules && npm ci && npm test`，需要 Java 21）。
+- `tests/regress.mjs`：同樣用假 Firebase，測試不可遺失或放錯的資料（復原、兩人同時或離線改行程、開着的表格、筆記及收據相片、登出）；`scripts/test-plan-merge.mjs` 測試行程合併。
 - `tests/smoke.mjs`：用虛構旅程及假 Firebase（`tests/fake/`）在 Chromium 測試登入、各頁、行程、交通、開支、清單、住宿、活動、購物、資料簿及 AI 助手。
 - `tests/layout.mjs`：用資料很多、名稱很長的虛構旅程，在 320／390／768／1280px 寬度檢查所有頁面及主要視窗有沒有溢出、截斷或按鈕高度不一（`SHOTS=資料夾` 可儲存截圖）。
 
