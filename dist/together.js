@@ -2588,7 +2588,7 @@ window.Together = (() => {
   // notes, checklist and shopping list are created in one go. The file stays on this device; only the imported
   // items are saved to the new trip, which only you can see until you invite companions.
   function importForm() {
-    return `<details class="fold"><summary>${icon("download")} 匯入旅程（JSON）</summary><form class="tg-form" data-trip-import><label>選擇 JSON 檔案<input name="file" type="file" accept=".json,application/json"></label><label>或貼上 JSON<textarea name="json" rows="4" placeholder='{"format":"pocket-trip","trip":{…}}'></textarea></label><p class="note">會建立一個新旅程，連同地點、每日行程、住宿、機票、活動、筆記、清單及購物清單一併匯入；新旅程只有你一位旅伴，之後可在上面邀請旅伴。</p>${Kit.btn("匯入並建立旅程", { type: "submit", variant: "primary", cls: "btn-block" })}<p class="note" data-trip-msg></p></form></details>`;
+    return `<details class="fold"><summary>${icon("download")} 匯入旅程（JSON）</summary><form class="tg-form" data-trip-import><label>選擇 JSON 檔案<input name="file" type="file" accept=".json,application/json"></label><label>或貼上 JSON<textarea name="json" rows="4" placeholder='{"format":"pocket-trip","trip":{…}}'></textarea></label><div class="radio-row" role="radiogroup" aria-label="匯入方式"><label class="tg-check"><input type="radio" name="mode" value="create" checked> 建立新旅程</label><label class="tg-check"><input type="radio" name="mode" value="merge"> 加入目前旅程</label></div><p class="note">建立新旅程會連同地點、每日行程、住宿、機票、活動、筆記、清單及購物清單一併匯入，新旅程只有你一位旅伴。加入目前旅程會新增檔案入面嘅地點同其他項目，並覆寫檔案入面嗰幾日嘅每日行程；現有資料唔會被刪除。</p>${Kit.btn("匯入", { type: "submit", variant: "primary", cls: "btn-block" })}<p class="note" data-trip-msg></p></form></details>`;
   }
   const IMP_CATS = ["餐廳", "景點", "商店", "交通", "手信"];
   const impText = (v, max) => String(v ?? "").trim().slice(0, max);
@@ -2878,6 +2878,28 @@ window.Together = (() => {
           fields = importCheck(data);
         } catch (err) {
           if (msg) msg.textContent = err.message;
+          return;
+        }
+        if (imp.elements.mode.value === "merge") {
+          if (!tripId) {
+            if (msg) msg.textContent = "未有目前旅程，請先開啟一個旅程。";
+            return;
+          }
+          const btn = imp.querySelector("button[type=submit]");
+          btn.disabled = true;
+          if (msg) msg.textContent = "正在匯入資料…";
+          try {
+            const { total, failed } = await importTrip(tripId, data);
+            if (failed)
+              (await UI.confirm("部分資料未能匯入", {
+                text: `共 ${total} 項，有 ${failed} 項未能匯入，其餘已完成。`,
+                ok: "重新載入",
+                cancel: "留在這裡",
+              })) && location.reload();
+            else location.reload();
+          } finally {
+            btn.disabled = false;
+          }
           return;
         }
         tripAction(imp, { action: "create", ...fields }, async (r) => {

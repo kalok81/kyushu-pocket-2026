@@ -63,6 +63,26 @@ try {
  await page.goto(base + '/#explore'); await page.waitForTimeout(500);
  assert((await page.locator('#app').innerText()).includes('大通公園'), 'place missing');
  console.log('✓ imported hotel, flight and place show on their pages');
+ // Merge into the current trip: a new place is added and day 1 is replaced, existing hotel/flight stay
+ await page.goto(base + '/#trips'); await page.waitForSelector('[data-trip-import]', { state: 'attached' });
+ await page.click('summary:has-text("匯入旅程")');
+ const merge = { ...fixture, places: [{ key: 'market', region: '札幌', name: '二條市場', type: '市場', address: '', feature: '海鮮丼', hours: '', cats: ['餐廳'], lat: 43.058, lng: 141.357 }], hotels: [], flights: [], notes: [], checklist: [], shopping: [], planDays: [{ day: 1, label: '札幌', stops: [{ time: '08:00', title: '二條市場', place: 'market' }] }] };
+ await page.fill('[data-trip-import] [name=json]', JSON.stringify(merge));
+ await page.check('[data-trip-import] [name=mode][value=merge]');
+ await page.click('[data-trip-import] button[type=submit]');
+ await page.waitForTimeout(2000);
+ if (await page.locator('[name=id]').isVisible().catch(() => false)) {
+  await page.fill('[name=id]', 'amy'); await page.fill('[name=password]', 'pw12345678'); await page.click('[data-tg-form=login] button'); await page.waitForTimeout(1000);
+ }
+ await page.goto(base + '/#explore'); await page.waitForTimeout(600);
+ const explore = await page.locator('#app').innerText();
+ assert(explore.includes('二條市場') && explore.includes('大通公園'), 'merged place missing or old place lost');
+ await page.goto(base + '/#plan?day=1'); await page.waitForTimeout(600);
+ const plan1 = await page.locator('#app').innerText();
+ assert(plan1.includes('二條市場') && !plan1.includes('睇雪像'), 'day 1 was not replaced by the merge');
+ await page.goto(base + '/#hotels'); await page.waitForTimeout(500);
+ assert((await page.locator('#app').innerText()).includes('測試酒店'), 'hotel lost in merge');
+ console.log('✓ merge import adds places, replaces the day plan and keeps existing data');
  assert.deepEqual(errors, [], 'page errors: ' + errors.join('; '));
  console.log('Import checks passed.');
 } finally {

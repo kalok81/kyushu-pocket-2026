@@ -74,6 +74,28 @@
           if (msg) msg.textContent = err.message;
           return;
         }
+        if (imp.elements.mode.value === "merge") {
+          if (!tripId) {
+            if (msg) msg.textContent = "未有目前旅程，請先開啟一個旅程。";
+            return;
+          }
+          const btn = imp.querySelector("button[type=submit]");
+          btn.disabled = true;
+          if (msg) msg.textContent = "正在匯入資料…";
+          try {
+            const { total, failed } = await importTrip(tripId, data);
+            if (failed)
+              (await UI.confirm("部分資料未能匯入", {
+                text: `共 ${total} 項，有 ${failed} 項未能匯入，其餘已完成。`,
+                ok: "重新載入",
+                cancel: "留在這裡",
+              })) && location.reload();
+            else location.reload();
+          } finally {
+            btn.disabled = false;
+          }
+          return;
+        }
         tripAction(imp, { action: "create", ...fields }, async (r) => {
           if (msg) msg.textContent = "正在匯入資料…";
           const { total, failed } = await importTrip(r.id, data);
