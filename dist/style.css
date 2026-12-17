@@ -1,33 +1,35 @@
 /* 口袋旅伴 stylesheet: tokens, base, controls, surfaces, overlays, shell, then each page.
    Generated from src/css/*.css by scripts/build.mjs — edit those files, not this one. */
 /* ---- Design tokens: every colour, type size, radius and shadow used by the site. Change them here only. ----
+   Dark aurora theme (like muse4u.cc.cd): deep-sea background, teal/blue/violet glows, glass surfaces.
+   The aurora backdrop and gradient/glass treatments live in 69-aurora.css; colours stay here.
    Breakpoints (media queries cannot use variables): 360px tiny phones, 480px phones, 760px tablets (sheets,
    one-column layouts), 900px desktop (navigation in the top bar). */
 :root{
   /* surfaces and text */
-  --background:#f6f4ed;--foreground:#183e39;--card:#fffefa;
-  --primary:#183e39;--primary-hover:#24504a;--primary-foreground:#fffefa;--on-primary-muted:#d1ddcb;
-  --secondary:#e6ecdf;--secondary-hover:#dbe4d2;--secondary-foreground:#183e39;
-  --muted-bg:#eef1e8;--muted-foreground:#697871;--accent:#eef1e8;--placeholder:#97a39c;--selection:#cfe0d4;
-  --border:#dce1d5;--input:#cfd6c8;--ring:#2d5c53;
+  --background:#071521;--foreground:#edf6f2;--card:#0e2233;
+  --primary:#0d9488;--primary-hover:#0f766e;--primary-foreground:#ffffff;--on-primary-muted:#c9ece5;
+  --secondary:#17344a;--secondary-hover:#1e425e;--secondary-foreground:#dff3ee;
+  --muted-bg:#122b3f;--muted-foreground:#a9c0ca;--accent:#1a3a52;--placeholder:#7e97a5;--selection:#155e63;
+  --border:#94c5d22e;--input:#38607a;--ring:#2dd4bf;
   /* states */
-  --destructive:#b42318;--destructive-hover:#9a1d14;--destructive-soft:#fdeceb;--destructive-border:#f2c6c1;
-  --error-fg:#8e3d2a;--error-bg:#fbebe3;
-  --warn-fg:#7a5d12;--warn-bg:#f6efd9;--gold:#c9a227;--gold-bg:#fffaf0;--highlight:#ffe491;--star:#d99a2b;
-  --ok-fg:#2f6b52;--ok-bg:#e3ece4;--night:#2b3359;
-  --orange:#bc4d32;--notice-line:#9eae86;--notice-fg:#3f5049;--transport-fg:#50624c;
-  --map-bg:#e8e7df;--map-pin:#bd593b;
+  --destructive:#fb7185;--destructive-hover:#f43f5e;--destructive-soft:#3a1622;--destructive-border:#7f2d3d;
+  --error-fg:#fda4af;--error-bg:#38141f;
+  --warn-fg:#fcd34d;--warn-bg:#33270d;--gold:#fbbf24;--gold-bg:#2b210c;--highlight:#fde68a;--star:#fbbf24;
+  --ok-fg:#6ee7b7;--ok-bg:#0c2e26;--night:#26336e;
+  --orange:#fb923c;--notice-line:#2dd4bf;--notice-fg:#c9e7df;--transport-fg:#a7d7c5;
+  --map-bg:#122b3f;--map-pin:#fb7185;
   /* place categories */
-  --cat-food:#955236;--cat-food-bg:#f5e5d7;--cat-sights:#37745e;--cat-sights-bg:#e3ece4;
-  --cat-transit:#3c5a7a;--cat-transit-bg:#e2e8f0;--cat-shop:#50657d;--cat-shop-bg:#e5e9f1;--cat-gift:#885b79;--cat-gift-bg:#eee4ec;
+  --cat-food:#fdba74;--cat-food-bg:#3a2415;--cat-sights:#6ee7b7;--cat-sights-bg:#0c2e26;
+  --cat-transit:#93c5fd;--cat-transit-bg:#16283f;--cat-shop:#a5b4fc;--cat-shop-bg:#1e2440;--cat-gift:#f0abfc;--cat-gift-bg:#331a36;
   /* type scale: 8 sizes */
-  --fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:15px;--fs-body:16px;--fs-title:18px;--fs-xl:22px;--fs-2xl:28px;
+  --fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:15px;--fs-body:16px;--fs-title:18px;--fs-xl:22px;--fs-2xl:30px;
   /* radius: 4 sizes, plus 999px pills and 50% circles */
-  --r-sm:8px;--r-md:10px;--r-lg:12px;--r-xl:18px;
+  --r-sm:10px;--r-md:12px;--r-lg:16px;--r-xl:22px;
   /* shadows */
-  --shadow-sm:0 1px 2px rgb(24 62 57/.06);
-  --shadow:0 1px 3px rgb(24 62 57/.08),0 1px 2px rgb(24 62 57/.05);
-  --shadow-lg:0 16px 40px rgb(24 62 57/.18),0 4px 12px rgb(24 62 57/.08);
+  --shadow-sm:0 6px 18px rgb(0 0 0/.22);
+  --shadow:0 10px 28px rgb(0 0 0/.28),0 2px 8px rgb(0 0 0/.18);
+  --shadow-lg:0 24px 60px rgb(0 0 0/.45),0 6px 18px rgb(0 0 0/.3);
   /* layout */
   --topbar-h:60px;--gutter:18px;--card-pad:14px 16px;
 }
@@ -944,6 +946,144 @@ details.more:not([open]) .menu{display:none}
 .ask-msg.ai{justify-self:start;width:88%;border:1px solid var(--border);border-bottom-left-radius:var(--r-sm);background:var(--card);box-shadow:var(--shadow-sm)}
 .ask-msg .links{margin-top:10px}
 .ask-form textarea{resize:vertical}
+/* ---- Aurora theme layer: the muse4u-style dark backdrop, glass surfaces and gradient accents.
+   Colours come from 00-tokens.css; this file only adds the treatments that tokens cannot express.
+   Nothing here changes layout sizes except the home hero and shortcut icons. ---- */
+:root{color-scheme:dark}
+body{background:linear-gradient(180deg,#081a2a 0%,var(--background) 340px)}
+/* slow-drifting aurora glows behind everything */
+body::before{content:"";position:fixed;inset:-18vmax;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(42vmax 30vmax at 12% 4%,rgb(45 212 191/.20),transparent 65%),
+    radial-gradient(38vmax 28vmax at 88% 0%,rgb(59 130 246/.20),transparent 65%),
+    radial-gradient(34vmax 26vmax at 78% 88%,rgb(168 85 247/.14),transparent 65%),
+    radial-gradient(26vmax 20vmax at 4% 92%,rgb(251 146 60/.10),transparent 65%);
+  animation:aurora-drift 22s ease-in-out infinite alternate}
+@keyframes aurora-drift{from{transform:translate3d(-1.5%,-1%,0) scale(1)}to{transform:translate3d(1.5%,1.5%,0) scale(1.06)}}
+/* faint grid, fading out down the page */
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    linear-gradient(rgb(148 197 210/.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgb(148 197 210/.05) 1px,transparent 1px);
+  background-size:44px 44px;
+  -webkit-mask-image:linear-gradient(180deg,rgb(0 0 0/.9),transparent 62%);
+  mask-image:linear-gradient(180deg,rgb(0 0 0/.9),transparent 62%)}
+::selection{color:#fff}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{border:3px solid var(--background);border-radius:999px;background:#2a4a61}
+::-webkit-scrollbar-track{background:transparent}
+@media(prefers-reduced-motion:reduce){body::before{animation:none}}
+@media print{body::before,body::after{display:none}}
+
+/* gradient display text */
+.brand small,.page-head h1,.trip-line h1,.tg-login h2{
+  background:linear-gradient(92deg,#5eead4 0%,#7dd3fc 48%,#c4b5fd 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.eyebrow{color:#5eead4}
+.sectionhead h2{display:flex;align-items:center;gap:10px}
+.sectionhead h2::before{content:"";flex:none;width:4px;height:1.05em;border-radius:999px;
+  background:linear-gradient(180deg,#2dd4bf,#3b82f6)}
+.card p.discover-reason{color:#5eead4}
+
+/* shell: frosted top bar and floating glass tab bar */
+.topbar{background:color-mix(in srgb,var(--background) 72%,transparent);backdrop-filter:blur(16px) saturate(1.3)}
+.brandmark{border-radius:12px;background:linear-gradient(135deg,#14b8a6,#2563eb);color:#fff;
+  box-shadow:0 8px 20px rgb(20 184 166/.35)}
+.bottomnav{background:linear-gradient(160deg,rgb(255 255 255/.09),rgb(255 255 255/.03)),color-mix(in srgb,var(--card) 78%,transparent);
+  backdrop-filter:blur(18px) saturate(1.3)}
+.bottomnav a.active{background:linear-gradient(135deg,#0f766e,#1d4ed8);color:#fff;
+  box-shadow:0 8px 20px rgb(37 99 235/.35)}
+.controls,.daytabs{background:color-mix(in srgb,var(--background) 78%,transparent);backdrop-filter:blur(16px) saturate(1.3)}
+
+/* glass surfaces (no backdrop-filter on long lists: phones scroll them all day) */
+.card,.panel,.list,.quick,.jr-wrap,.empty{
+  background:linear-gradient(160deg,rgb(255 255 255/.065),rgb(255 255 255/.02)),color-mix(in srgb,var(--card) 82%,transparent)}
+.list.plain{background:none}
+.info-list{background:rgb(0 0 0/.20)}
+dialog,.more .menu,.ui-pop{
+  background:linear-gradient(160deg,rgb(255 255 255/.08),rgb(255 255 255/.03)),color-mix(in srgb,var(--card) 94%,transparent)!important;
+  backdrop-filter:blur(18px) saturate(1.25)}
+dialog::backdrop{background:rgb(3 10 18/.62);backdrop-filter:blur(3px)}
+.badge{border-color:rgb(255 255 255/.08)}
+.notice{background:color-mix(in srgb,var(--muted-bg) 82%,transparent)}
+
+/* home hero: the trip in one glowing glass banner */
+.trip-bar{position:relative;overflow:hidden;padding:22px 20px;border:1px solid rgb(94 234 212/.28);border-radius:var(--r-xl);
+  background:
+    radial-gradient(24rem 12rem at 92% -30%,rgb(168 85 247/.38),transparent 65%),
+    radial-gradient(26rem 14rem at 4% 130%,rgb(45 212 191/.34),transparent 65%),
+    linear-gradient(135deg,rgb(15 118 110/.55),rgb(29 78 216/.45));
+  box-shadow:0 18px 44px rgb(13 148 136/.28),var(--shadow)}
+.trip-bar::after{content:"";position:absolute;right:-46px;bottom:-72px;width:180px;height:180px;border-radius:50%;
+  border:1px solid rgb(255 255 255/.22);box-shadow:0 0 0 26px rgb(255 255 255/.045),0 0 0 56px rgb(255 255 255/.03)}
+.trip-line{position:relative;z-index:1}
+.trip-line h1{font-size:clamp(28px,6vw,40px);line-height:1.25}
+.trip-line span{color:#d9f2ec}
+.now-card{border-left-color:#2dd4bf;box-shadow:0 10px 28px rgb(45 212 191/.14)}
+
+/* shortcut tiles with gradient icon chips */
+.quick{transition:transform .18s,border-color .18s,box-shadow .18s}
+.quick>.icon{width:42px;height:42px;padding:10px;border-radius:14px;color:#5eead4;
+  background:linear-gradient(145deg,rgb(45 212 191/.22),rgb(59 130 246/.20));
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.14)}
+@media(hover:hover){
+  .quick:hover,.card:is(.place,.shop-tile):hover{transform:translateY(-2px);border-color:rgb(94 234 212/.45);
+    box-shadow:0 16px 36px rgb(0 0 0/.34),0 0 0 1px rgb(94 234 212/.12)}
+}
+
+/* primary actions: teal-to-blue gradient with a soft glow */
+.btn-primary,.fab,.chip.active,.daytab.active,.ask-msg.me,.explore-map-n,.route-pin span{
+  border-color:transparent;color:#fff;
+  background-image:linear-gradient(135deg,#0f766e,#1d4ed8);
+  box-shadow:0 10px 24px rgb(29 78 216/.32)}
+.btn-primary:hover,.fab:hover{background-image:linear-gradient(135deg,#0d9488,#2563eb)}
+.btn-danger{border-color:transparent;background:#dc2626;color:#fff}
+.btn-danger:hover{background:#b91c1c}
+button:hover,.btn:hover{border-color:rgb(94 234 212/.4)}
+.btn-ghost:hover,.field-clear:hover,.dialog-close:hover,details.more[open]>summary{border-color:transparent}
+input.switch::before{background:#e6f4f1}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]),select,textarea{
+  background:color-mix(in srgb,var(--card) 72%,transparent)}
+input:not([type=checkbox]):not([type=radio]):focus-visible,select:focus-visible,textarea:focus-visible{
+  box-shadow:0 0 0 3px rgb(45 212 191/.28)}
+
+/* places where a light-theme token doubled as a dark background */
+.ticket-top,.distance-badge{background:linear-gradient(120deg,#0f766e,#1e3a8a);color:#fff}
+.tg-pending{color:#422006}
+.route-pin-start span{background:var(--gold);color:#422006}
+#toast{border:1px solid rgb(94 234 212/.35);background:color-mix(in srgb,#0b2233 92%,transparent);
+  backdrop-filter:blur(14px);box-shadow:var(--shadow-lg)}
+.ui-toast{background:color-mix(in srgb,#0b2233 94%,transparent)!important}
+
+/* sign-in: a centred glass panel over the aurora */
+.panel.tg-login{margin-top:7vh;padding:30px 24px;border-radius:var(--r-xl);
+  box-shadow:0 24px 60px rgb(0 0 0/.42),0 0 44px rgb(45 212 191/.12)}
+.tg-login h2{font-size:var(--fs-2xl)}
+.tg-login>p{color:var(--muted-foreground)}
+
+/* Leaflet chrome to match (the map tiles themselves stay light for readability) */
+.pin-map{border:1px solid var(--border)}
+.pin-map .leaflet-bar a{background:#0e2233;color:var(--foreground);border-bottom-color:var(--border)}
+.pin-map .leaflet-bar a:hover{background:#17344a}
+.pin-map .leaflet-control-attribution{background:rgb(7 21 33/.82);color:var(--muted-foreground)}
+.pin-map .leaflet-control-attribution a{color:#5eead4}
+.pin-map .leaflet-tooltip{background:#0e2233;color:var(--foreground);border-color:var(--border)}
+
+/* gentle entrance on the home hero, shortcuts and page heads */
+@keyframes aurora-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.trip-bar,.page-head,.panel.tg-login{animation:aurora-rise .45s ease-out backwards}
+.quicklinks .quick{animation:aurora-rise .45s ease-out backwards}
+.quicklinks .quick:nth-child(2){animation-delay:.05s}
+.quicklinks .quick:nth-child(3){animation-delay:.1s}
+.quicklinks .quick:nth-child(4){animation-delay:.15s}
+.quicklinks .quick:nth-child(5){animation-delay:.2s}
+.quicklinks .quick:nth-child(6){animation-delay:.25s}
+.quicklinks .quick:nth-child(7){animation-delay:.3s}
+@media(prefers-reduced-motion:reduce){.trip-bar,.page-head,.panel.tg-login,.quicklinks .quick{animation:none}}
+
+/* --primary is an action background; where older rules use it as text/icon colour, use the bright accent */
+.plan-advice .icon,.route-checks .btn,.pp-row small.pp-reason,.shop-reviews>summary,.tg-text a,.row-tools .btn-icon{color:#5eead4}
+.route-option.picked{border-color:#2dd4bf;box-shadow:0 0 0 2px rgb(45 212 191/.28)}
 /* ---- Printed itinerary (列印／另存 PDF): only #printArea is printed ---- */
 #printArea{display:none}
 @media print{
