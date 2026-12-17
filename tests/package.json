@@ -3,9 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node smoke.mjs && node regress.mjs && node layout.mjs",
+    "test": "node smoke.mjs && node regress.mjs && node layout.mjs && node import.mjs",
     "smoke": "node smoke.mjs",
-    "layout": "node layout.mjs"
+    "layout": "node layout.mjs",
+    "import": "node import.mjs"
   },
   "devDependencies": {
     "playwright": "1.64.0"

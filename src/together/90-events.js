@@ -49,6 +49,45 @@
       );
       return;
     }
+
+    const imp = e.target.closest("[data-trip-import]");
+    if (imp) {
+      e.preventDefault();
+      const msg = imp.querySelector("[data-trip-msg]"),
+        file = imp.elements.file.files?.[0],
+        pasted = String(imp.elements.json.value || "").trim();
+      (async () => {
+        let data;
+        try {
+          const text = file ? await file.text() : pasted;
+          if (!text) throw new Error("請先選擇 JSON 檔案，或貼上 JSON。");
+          if (text.length > 2_000_000) throw new Error("檔案太大（上限 2 MB）。");
+          data = JSON.parse(text);
+        } catch (err) {
+          if (msg) msg.textContent = err instanceof SyntaxError ? "JSON 格式不正確，請檢查檔案。" : err.message;
+          return;
+        }
+        let fields;
+        try {
+          fields = importCheck(data);
+        } catch (err) {
+          if (msg) msg.textContent = err.message;
+          return;
+        }
+        tripAction(imp, { action: "create", ...fields }, async (r) => {
+          if (msg) msg.textContent = "正在匯入資料…";
+          const { total, failed } = await importTrip(r.id, data);
+          if (failed)
+            (await UI.confirm("部分資料未能匯入", {
+              text: `共 ${total} 項，有 ${failed} 項未能匯入，其餘已完成。`,
+              ok: "開啟新旅程",
+              cancel: "留在這裡",
+            })) && switchTrip(r.id);
+          else switchTrip(r.id);
+        });
+      })();
+      return;
+    }
     const inv = e.target.closest("[data-trip-invite]");
     if (inv) {
       e.preventDefault();
