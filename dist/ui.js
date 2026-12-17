@@ -42,3 +42,21 @@ window.UI=(()=>{
   toast(text){const t=target();lib().then(Swal=>Swal.fire({target:t,toast:true,position:'bottom',showConfirmButton:false,timer:2600,title:text,customClass:{popup:'ui-toast'}}),()=>{const el=document.querySelector('#toast');if(el){el.textContent=text;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2600)}})}
  });
 })();
+
+// Dark/light interface choice (☀/☾ in the top bar). The saved choice is applied before first paint by the
+// inline script in index.html; this only wires the button and keeps the browser chrome colour in step.
+(() => {
+ const btn = document.querySelector('#themeBtn');
+ if (!btn) return;
+ const apply = (theme) => {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f6f4ed' : '#071521';
+  btn.setAttribute('aria-label', theme === 'light' ? '切換深色介面' : '切換淺色介面');
+ };
+ apply(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+ btn.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  apply(next);
+  try { localStorage.setItem('pocket-theme', next); } catch (e) { /* private mode: choice lasts for this visit */ }
+ });
+})();
