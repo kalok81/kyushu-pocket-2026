@@ -1,6 +1,8 @@
 // In-memory Firestore: one fictional trip created on the site (generic), everything else starts empty.
 const TRIP={name:'測試旅程',destination:'日本東京',startDate:'2030-04-01',endDate:'2030-04-03',currency:'JPY',homeCurrency:'HKD',country:'JP',generic:true,center:{lat:35.681,lng:139.767},members:['amy@kyushu-trip.invalid']};
-const store=JSON.parse(localStorage.getItem('fake-store')||'{}'),ls=[];let n=Number(localStorage.getItem('fake-n')||0);
+const store={},ls=[];let n=0;
+// The import test creates a trip and reloads: keep its data across that reload (only then, so other tests start empty).
+if(localStorage.getItem('fake-created-trip')){Object.assign(store,JSON.parse(localStorage.getItem('fake-store')||'{}'));n=Number(localStorage.getItem('fake-n')||0)}
 const persist=()=>{if(!localStorage.getItem('fake-created-trip'))return;try{localStorage.setItem('fake-store',JSON.stringify(store));localStorage.setItem('fake-n',String(n))}catch{}};
 globalThis.__fakeStore=store;globalThis.__emit=c=>emit(c); // lets tests play the part of the Cloud Functions
 const col=c=>store[c]??={};
