@@ -223,10 +223,10 @@
           transport: impText(s.transport, 500),
           ref: impUrl(s.ref),
           target: impText(s.target, 200),
-          placeId: (s.place && placeIds[String(s.place)]) || "",
+          placeId: (s.place && placeIds[String(s.place)]) || impText(s.placeId, 40),
           ...(impText(s.warn, 80) ? { warn: impText(s.warn, 80) } : {}),
           ...(impText(s.note, 500) ? { note: impText(s.note, 500) } : {}),
-          ...(s.hotel && hotelIds[String(s.hotel)] ? { hotelId: hotelIds[String(s.hotel)] } : {}),
+          ...((s.hotel && hotelIds[String(s.hotel)]) || impText(s.hotelId, 40) ? { hotelId: (s.hotel && hotelIds[String(s.hotel)]) || impText(s.hotelId, 40) } : {}),
           ...(impNum(s.lat) != null && impNum(s.lng) != null ? { lat: impNum(s.lat), lng: impNum(s.lng) } : {}),
         }));
       jobs.push(
