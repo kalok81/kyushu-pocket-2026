@@ -103,3 +103,8 @@
 :root[data-theme="light"] .pin-map .leaflet-tooltip{background:var(--card);color:var(--foreground)}
 :root[data-theme="light"] :is(.plan-advice .icon,.route-checks .btn,.pp-row small.pp-reason,.shop-reviews>summary,.tg-text a,.row-tools .btn-icon){color:#0f766e}
 :root[data-theme="light"] .route-option.picked{border-color:var(--primary);box-shadow:0 0 0 2px var(--secondary)}
+
+/* segmented tabs (.chips.tabs): the active tab is a white pill with dark text, not the
+   dark-gradient .chip.active treatment above (that left dark text on dark green) */
+:root[data-theme="light"] .tabs .chip.active{background-image:none;background:var(--card);
+  color:var(--foreground);box-shadow:var(--shadow)}
