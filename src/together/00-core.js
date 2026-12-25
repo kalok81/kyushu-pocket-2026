@@ -96,7 +96,7 @@
       try {
         return await fn(data);
       } catch (e) {
-        if (e?.code === "functions/unauthenticated" && (!e.message || /^[a-z -]+$/i.test(e.message))) {
+        if (e?.code === "functions/unauthenticated" && !/[\u4e00-\u9fff]/.test(String(e.message || ""))) {
           if (appCheckState === "blocked") {
             e.appCheckReason = "script-blocked";
           } else if (appCheckInst && appCheckMod?.getToken) {

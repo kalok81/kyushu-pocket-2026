@@ -8,7 +8,7 @@
   const fnError = (e, fallback) => {
     const msg = String(e?.message || "");
     const ac = String(e?.appCheckReason || e?.code || msg);
-    if (e?.code === "functions/unauthenticated" && msg && !/^[a-z -]+$/i.test(msg)) {
+    if (e?.code === "functions/unauthenticated" && /[\u4e00-\u9fff]/.test(msg)) {
       return `${msg.replace(/\s*\[\d+\]$/, "")}（請重新登入後再試）`;
     }
     if (e?.appCheckReason === "script-blocked") {
