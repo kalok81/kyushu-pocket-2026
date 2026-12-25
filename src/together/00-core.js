@@ -89,8 +89,28 @@
   // Receipt photos are shrunk on the phone, read by the scanReceipt Cloud Function, then only fill the form.
   let functionsModule;
   const callable = async (name, timeout) => {
+    await ensureAppCheck();
     functionsModule ??= await import("./vendor/firebase/firebase-functions.js");
-    return functionsModule.httpsCallable(functionsModule.getFunctions(fb.app, "asia-northeast1"), name, { timeout });
+    const fn = functionsModule.httpsCallable(functionsModule.getFunctions(fb.app, "asia-northeast1"), name, { timeout });
+    return async (data) => {
+      try {
+        return await fn(data);
+      } catch (e) {
+        if (e?.code === "functions/unauthenticated" && (!e.message || /^[a-z -]+$/i.test(e.message))) {
+          if (appCheckState === "blocked") {
+            e.appCheckReason = "script-blocked";
+          } else if (appCheckInst && appCheckMod?.getToken) {
+            try {
+              await appCheckMod.getToken(appCheckInst);
+            } catch (acErr) {
+              e.appCheckReason = String(acErr?.code || acErr?.message || "appCheck/failed");
+              console.warn("App Check token error", acErr);
+            }
+          }
+        }
+        throw e;
+      }
+    };
   };
   function update(name, id, data) {
     fb.fs.updateDoc(tdoc(name, id), data).catch(() => toast("未能儲存，請再試。"));

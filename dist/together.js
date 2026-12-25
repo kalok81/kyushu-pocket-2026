@@ -94,8 +94,28 @@ window.Together = (() => {
   // Receipt photos are shrunk on the phone, read by the scanReceipt Cloud Function, then only fill the form.
   let functionsModule;
   const callable = async (name, timeout) => {
+    await ensureAppCheck();
     functionsModule ??= await import("./vendor/firebase/firebase-functions.js");
-    return functionsModule.httpsCallable(functionsModule.getFunctions(fb.app, "asia-northeast1"), name, { timeout });
+    const fn = functionsModule.httpsCallable(functionsModule.getFunctions(fb.app, "asia-northeast1"), name, { timeout });
+    return async (data) => {
+      try {
+        return await fn(data);
+      } catch (e) {
+        if (e?.code === "functions/unauthenticated" && (!e.message || /^[a-z -]+$/i.test(e.message))) {
+          if (appCheckState === "blocked") {
+            e.appCheckReason = "script-blocked";
+          } else if (appCheckInst && appCheckMod?.getToken) {
+            try {
+              await appCheckMod.getToken(appCheckInst);
+            } catch (acErr) {
+              e.appCheckReason = String(acErr?.code || acErr?.message || "appCheck/failed");
+              console.warn("App Check token error", acErr);
+            }
+          }
+        }
+        throw e;
+      }
+    };
   };
   function update(name, id, data) {
     fb.fs.updateDoc(tdoc(name, id), data).catch(() => toast("未能儲存，請再試。"));
@@ -211,32 +231,71 @@ window.Together = (() => {
   // App Check (reCAPTCHA Enterprise) shows requests come from this site; the Google Maps and trip functions require it.
   // It starts only once Google's reCAPTCHA script has loaded: started before, offline, sign-in waits for that script
   // for ever and the app never opens. Sign-in and Firestore don't enforce App Check, so they work without it meanwhile.
+  let appCheckInst = null,
+    appCheckMod = null,
+    appCheckState = "idle",
+    appCheckWait = null,
+    appCheckRetryCancel = null;
   function startAppCheck(a, check) {
+    appCheckMod = check;
+    if (appCheckInst) return Promise.resolve(true);
+    if (appCheckWait) return appCheckWait;
+    appCheckRetryCancel?.();
+    appCheckRetryCancel = null;
+    appCheckState = "loading";
     const go = () => {
       try {
-        check.initializeAppCheck(a, {
+        appCheckInst = check.initializeAppCheck(a, {
           provider: new check.ReCaptchaEnterpriseProvider(APP_CHECK_KEY),
           isTokenAutoRefreshEnabled: true,
         });
+        appCheckState = "ready";
+        return true;
       } catch (e) {
         console.warn("App Check", e);
+        appCheckState = "error";
+        return false;
       }
     };
-    if (window.grecaptcha?.enterprise) return go();
-    const s = document.createElement("script");
-    s.src = "https://www.google.com/recaptcha/enterprise.js?render=explicit";
-    s.onload = go;
-    s.onerror = () => {
-      s.remove();
-      const retry = () => {
-        removeEventListener("online", retry);
-        clearTimeout(timer);
-        startAppCheck(a, check);
+    if (window.grecaptcha?.enterprise) return Promise.resolve(go());
+    appCheckWait = new Promise((resolve) => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(hangTimer);
+        appCheckWait = null;
+        resolve(ok);
       };
-      const timer = setTimeout(retry, 60000);
-      addEventListener("online", retry);
-    };
-    document.head.appendChild(s);
+      const hangTimer = setTimeout(() => done(false), 6000);
+      const s = document.createElement("script");
+      s.src = "https://www.google.com/recaptcha/enterprise.js?render=explicit";
+      s.onload = () => done(go());
+      s.onerror = () => {
+        s.remove();
+        appCheckState = "blocked";
+        const retry = () => {
+          removeEventListener("online", retry);
+          clearTimeout(timer);
+          appCheckRetryCancel = null;
+          startAppCheck(a, check);
+        };
+        const timer = setTimeout(retry, 60000);
+        addEventListener("online", retry);
+        appCheckRetryCancel = () => {
+          removeEventListener("online", retry);
+          clearTimeout(timer);
+        };
+        done(false);
+      };
+      document.head.appendChild(s);
+    });
+    return appCheckWait;
+  }
+  async function ensureAppCheck() {
+    if (appCheckInst) return true;
+    if (!fb?.app || !appCheckMod) return false;
+    return startAppCheck(fb.app, appCheckMod);
   }
   function stop() {
     unsub.forEach((u) => u());
