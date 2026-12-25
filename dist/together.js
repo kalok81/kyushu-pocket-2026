@@ -235,6 +235,7 @@ window.Together = (() => {
     appCheckMod = null,
     appCheckState = "idle",
     appCheckWait = null,
+    appCheckBlockedAt = 0,
     appCheckRetryCancel = null;
   function startAppCheck(a, check) {
     appCheckMod = check;
@@ -274,6 +275,7 @@ window.Together = (() => {
       s.onerror = () => {
         s.remove();
         appCheckState = "blocked";
+        appCheckBlockedAt = Date.now();
         const retry = () => {
           removeEventListener("online", retry);
           clearTimeout(timer);
@@ -292,9 +294,11 @@ window.Together = (() => {
     });
     return appCheckWait;
   }
-  async function ensureAppCheck() {
-    if (appCheckInst) return true;
-    if (!fb?.app || !appCheckMod) return false;
+  function ensureAppCheck() {
+    if (appCheckInst) return Promise.resolve(true);
+    if (appCheckWait) return appCheckWait;
+    if (!fb?.app || !appCheckMod) return Promise.resolve(false);
+    if (appCheckState === "blocked" && Date.now() - appCheckBlockedAt < 15000) return Promise.resolve(false);
     return startAppCheck(fb.app, appCheckMod);
   }
   function stop() {
